@@ -39,6 +39,28 @@ gh pr view $ARGUMENTS --json title,body,author,headRefName,baseRefName,additions
 gh pr diff $ARGUMENTS > /tmp/raccoons-diff-$ARGUMENTS.patch
 ```
 
+**Verify the patch is a real unified diff** — output-filtering proxies (e.g. an
+rtk PreToolUse hook that rewrites `gh` → `rtk gh`) can silently condense the
+diff, stripping `diff --git` headers and context lines. That breaks the diff
+line map (item 8), big-diff splitting, and the size check, and starves the
+reviewers of context. Check the saved patch:
+
+```bash
+grep -c "^diff --git" /tmp/raccoons-diff-$ARGUMENTS.patch
+```
+
+If the count is `0` (and the diff is non-empty), the fetch was filtered.
+Refetch bypassing the filter and re-verify:
+
+```bash
+rtk proxy gh pr diff $ARGUMENTS > /tmp/raccoons-diff-$ARGUMENTS.patch
+```
+
+If `rtk` isn't installed, this refetch isn't needed — the first fetch was
+already raw. Every downstream step (noise reduction, line map, splitting,
+size check) assumes unified diff format; do not proceed with a condensed
+patch.
+
 **3. Existing inline comments**
 
 ```bash
