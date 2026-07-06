@@ -452,7 +452,9 @@ Suggested fix:
 ```
 
 Print ALL findings before asking anything. The engineer reads the full list
-first.
+first. **Do not call AskUserQuestion until the full findings list is visible
+as text in the terminal.** The question and its options are for choosing an
+action only — they must never be the first place a finding appears.
 
 #### Phase 2: Pick what to act on
 
@@ -471,8 +473,23 @@ After printing all findings, use AskUserQuestion:
 
 For each selected finding:
 
-**Print the finding again** (same format as Phase 1) so the engineer doesn't
-have to scroll. Then use AskUserQuestion with these options:
+**First, output the full finding as text** — the engineer must be able to
+read the finding before being asked to act on it. **Do not call
+AskUserQuestion until the finding is fully displayed:**
+
+```
+─── Finding <i> of <N> ─────────────────────────────────
+📍 <file>:<line>  <tags joined with " · ">
+
+<finding body>
+
+Suggested fix:
+<suggestion code, indented two spaces; omit if no suggestion>
+```
+
+**Then, after the finding text is visible**, use AskUserQuestion with these
+options. The question header and option descriptions carry the action choices
+only — never the finding content itself:
 
 - **Fix** — open the file at the cited line, present the relevant code in the
   terminal, and walk through the change conversationally:
