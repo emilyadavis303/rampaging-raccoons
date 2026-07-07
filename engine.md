@@ -392,10 +392,19 @@ them.
 
 Step 5 branches based on the rampage type set in the invocation context.
 
+**Print-before-ask rule (all modes):** every finding must be fully visible
+as terminal text before any AskUserQuestion call. The question and its
+options carry action choices only — never the finding content. This rule is
+not subject to brevity/compression modes (caveman, token-saving, etc.): the
+findings printout is the review deliverable, not fluff. A one-finding review
+still gets the full printout.
+
 ### Default mode (no type flag, or `--casing-the-joint`)
 
-Present the merged findings in the terminal, numbered. Use the persona's
-Review Summary Voice from `persona.md` for formatting.
+**First, print the merged findings in the terminal, numbered** — full body
+per finding, not one-line summaries. Do not call AskUserQuestion until the
+list is fully displayed. Use the persona's Review Summary Voice from
+`persona.md` for formatting.
 
 > Example terminal output uses the Rampaging Raccoons persona for
 > illustration. Actual voice and personality come from `persona.md`.
@@ -404,10 +413,14 @@ Review Summary Voice from `persona.md` for formatting.
 🦝 Rampaging Raccoons rummaged through PR #<number> and found N things
 worth chattering about.
 
-1. `path/to/file.rb:42` — Thoughts on renaming this...
-   — 🥒 Nit Pickles
-2. `path/to/handler.go:88` — What happens when ctx is nil here?
-   — 🌪️ Chaos Carol
+1. `path/to/file.rb:42` — 🥒 Nit Pickles
+   <finding body — the full text that would be posted, not a teaser>
+
+   Suggested fix:
+   <suggestion code, indented two spaces; omit if no suggestion>
+
+2. `path/to/handler.go:88` — 🌪️ Chaos Carol
+   <finding body>
 
 The good stuff 🗑️✨
 - <positive 1>
