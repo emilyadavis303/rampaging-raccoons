@@ -392,6 +392,14 @@ them.
 
 Step 5 branches based on the rampage type set in the invocation context.
 
+**REQUIRED first action for every mode: Read `confirm-step.md` (same
+directory as this file) NOW, before presenting anything or calling
+AskUserQuestion.** It holds the presentation contract. Reading it at this
+point — not remembering it from earlier — is the mechanism: by the time you
+reach Step 5, this file was read many tool calls ago and compression
+directives have been injected since. The fresh read puts the contract at the
+front of your context. Do not skip it because you "already know" the rule.
+
 **Print-before-ask rule (all modes):** every finding must be fully visible
 as terminal text before any AskUserQuestion call. The question and its
 options carry action choices only — never the finding content. This rule is
@@ -402,30 +410,9 @@ still gets the full printout.
 ### Default mode (no type flag, or `--casing-the-joint`)
 
 **First, print the merged findings in the terminal, numbered** — full body
-per finding, not one-line summaries. Do not call AskUserQuestion until the
-list is fully displayed. Use the persona's Review Summary Voice from
-`persona.md` for formatting.
-
-> Example terminal output uses the Rampaging Raccoons persona for
-> illustration. Actual voice and personality come from `persona.md`.
-
-```
-🦝 Rampaging Raccoons rummaged through PR #<number> and found N things
-worth chattering about.
-
-1. `path/to/file.rb:42` — 🥒 Nit Pickles
-   <finding body — the full text that would be posted, not a teaser>
-
-   Suggested fix:
-   <suggestion code, indented two spaces; omit if no suggestion>
-
-2. `path/to/handler.go:88` — 🌪️ Chaos Carol
-   <finding body>
-
-The good stuff 🗑️✨
-- <positive 1>
-- <positive 2>
-```
+per finding, not one-line summaries (template in `confirm-step.md`). Do not
+call AskUserQuestion until the list is fully displayed. Use the persona's
+Review Summary Voice from `persona.md` for formatting.
 
 Low-confidence findings have already been dropped by the Step 3.5 filter
 (scored `<80`). The findings you see survived both the confidence filter
@@ -450,6 +437,10 @@ the Auto Mode Findings emission schema, with `review_id: null`,
 ### Mirror check mode (`--mirror-check`)
 
 Replace the standard preview with the self-review walkthrough.
+
+**Read `confirm-step.md` now if you haven't in the last few tool calls** —
+the presentation contract applies to Phase 1's list and every Phase 3
+finding block.
 
 #### Phase 1: Show everything
 
