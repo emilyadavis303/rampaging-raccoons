@@ -97,6 +97,13 @@ a bare integer, trim to the leading integer and warn the user.
    - `--casing-the-joint` alone → triage decides squad, dry run preview
    - `--rummage` → Boss only, no squad dispatch
    - `--rummage --full-rampage` → warn that level is ignored in rummage mode, proceed with Boss only
+7. `--let-em-cook`: a **modifier for `--mirror-check` only** — not a standalone
+   type. It combines with `--mirror-check` (optionally alongside
+   `--full-rampage`). It is an error to pass it any other way:
+   - With `--casing-the-joint`, with `--rummage`, or **without**
+     `--mirror-check` → error and exit:
+     *"--let-em-cook only works with --mirror-check — it auto-applies verified
+     high-confidence fixes to your own branch."*
 
 When `--full-rampage` overrides triage, print:
 
@@ -113,6 +120,11 @@ or:
 or:
 
 > 🦝 Rummage mode — Boss is reading through the feedback.
+
+When `--let-em-cook` is also set (only valid with `--mirror-check`), print one
+more line after the mirror-check banner:
+
+> 🍳 Let 'em cook — verified high-confidence fixes get auto-applied to a separate commit.
 
 ## Agent Prompt Template
 
