@@ -12,6 +12,8 @@ You will receive:
 1. **Raw agent outputs** -- each agent's full text output containing `FINDING:`
    and `POSITIVE:` blocks. Each agent has a unique tag (e.g.,
    `🌪️ Chaos Carol`, `🔮 The Oracle`).
+   Each `FINDING:` block may carry a `confidence: <0-100>` annotation from the
+   Step 3.5 confidence filter — preserve it (see step 2 and the output schema).
 2. **The cleaned diff** -- the actual code changes for this PR, used to verify
    agent claims.
 3. **Existing review comments** -- comments already posted on this PR. Findings
@@ -48,6 +50,10 @@ name that wrote them.
 If two findings reference the same file and same line (within +/-3 lines) and
 describe the same underlying issue, keep the better-written one. Merge their
 tags (e.g., `🌪️ Chaos Carol · 🔮 The Oracle`).
+
+When you merge duplicate findings, keep the **highest** `confidence` value among
+them — the most confident agent's read is the one that matters for downstream
+auto-apply gating.
 
 If all 7 raccoons flag the same issue, use:
 `All seven raccoons 🥒🌪️🥃🔮🚧🔍🧪`
@@ -179,6 +185,7 @@ Return a single JSON object -- no preamble, no explanation, just the JSON:
       "body": "...",
       "suggestion": "...",
       "tier": "correctness | design | clarity | nit",
+      "confidence": 100,
       "source_comment_ids": []
     }
   ],
@@ -195,6 +202,9 @@ Field notes:
 - `tags` is an array of all raccoon tags that flagged this finding (after
   dedup merging).
 - `tier` is one of: `correctness`, `design`, `clarity`, `nit`.
+- `confidence` is the 0-100 score attached by the Step 3.5 filter, carried
+  through unchanged (highest wins on a merged finding). Omit the field only if
+  no annotation was present on any contributing block.
 - `suggestion` is the concrete code fix if one exists, or an empty string.
 - `source_comment_ids` is the list of GitHub Copilot comment IDs folded into
   this finding (step 2.5), or `[]` for pure raccoon findings. The walkthrough

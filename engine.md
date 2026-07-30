@@ -39,6 +39,28 @@ gh pr view $ARGUMENTS --json title,body,author,headRefName,baseRefName,additions
 gh pr diff $ARGUMENTS > /tmp/raccoons-diff-$ARGUMENTS.patch
 ```
 
+**Verify the patch is a real unified diff** — output-filtering proxies (e.g. an
+rtk PreToolUse hook that rewrites `gh` → `rtk gh`) can silently condense the
+diff, stripping `diff --git` headers and context lines. That breaks the diff
+line map (item 8), big-diff splitting, and the size check, and starves the
+reviewers of context. Check the saved patch:
+
+```bash
+grep -c "^diff --git" /tmp/raccoons-diff-$ARGUMENTS.patch
+```
+
+If the count is `0` (and the diff is non-empty), the fetch was filtered.
+Refetch bypassing the filter and re-verify:
+
+```bash
+rtk proxy gh pr diff $ARGUMENTS > /tmp/raccoons-diff-$ARGUMENTS.patch
+```
+
+If `rtk` isn't installed, this refetch isn't needed — the first fetch was
+already raw. Every downstream step (noise reduction, line map, splitting,
+size check) assumes unified diff format; do not proceed with a condensed
+patch.
+
 **3. Existing inline comments**
 
 ```bash
@@ -370,27 +392,27 @@ them.
 
 Step 5 branches based on the rampage type set in the invocation context.
 
+**REQUIRED first action for every mode: Read `confirm-step.md` (same
+directory as this file) NOW, before presenting anything or calling
+AskUserQuestion.** It holds the presentation contract. Reading it at this
+point — not remembering it from earlier — is the mechanism: by the time you
+reach Step 5, this file was read many tool calls ago and compression
+directives have been injected since. The fresh read puts the contract at the
+front of your context. Do not skip it because you "already know" the rule.
+
+**Print-before-ask rule (all modes):** every finding must be fully visible
+as terminal text before any AskUserQuestion call. The question and its
+options carry action choices only — never the finding content. This rule is
+not subject to brevity/compression modes (caveman, token-saving, etc.): the
+findings printout is the review deliverable, not fluff. A one-finding review
+still gets the full printout.
+
 ### Default mode (no type flag, or `--casing-the-joint`)
 
-Present the merged findings in the terminal, numbered. Use the persona's
+**First, print the merged findings in the terminal, numbered** — full body
+per finding, not one-line summaries (template in `confirm-step.md`). Do not
+call AskUserQuestion until the list is fully displayed. Use the persona's
 Review Summary Voice from `persona.md` for formatting.
-
-> Example terminal output uses the Rampaging Raccoons persona for
-> illustration. Actual voice and personality come from `persona.md`.
-
-```
-🦝 Rampaging Raccoons rummaged through PR #<number> and found N things
-worth chattering about.
-
-1. `path/to/file.rb:42` — Thoughts on renaming this...
-   — 🥒 Nit Pickles
-2. `path/to/handler.go:88` — What happens when ctx is nil here?
-   — 🌪️ Chaos Carol
-
-The good stuff 🗑️✨
-- <positive 1>
-- <positive 2>
-```
 
 Low-confidence findings have already been dropped by the Step 3.5 filter
 (scored `<80`). The findings you see survived both the confidence filter
@@ -416,12 +438,75 @@ the Auto Mode Findings emission schema, with `review_id: null`,
 
 Replace the standard preview with the self-review walkthrough.
 
+**Read `confirm-step.md` now if you haven't in the last few tool calls** —
+the presentation contract applies to Phase 1's list and every Phase 3
+finding block.
+
+#### Phase 0: Cook (only when `--let-em-cook` is set)
+
+Skip this phase entirely if `--let-em-cook` is not in the invocation context —
+mirror-check proceeds to Phase 1 unchanged, exactly as today.
+
+**Eligibility.** A finding is eligible to be cooked only if all hold:
+- it survived Step 3.5 (every finding reaching here did — the confidence filter
+  is a pre-condition, not a separate numeric cutoff), AND
+- its `suggestion` is non-empty (no fix code = nothing to apply), AND
+- its `file:line` is present in the diff line map built in Step 1 Batch B.
+
+Partition the merged findings into `candidates` (all three hold) and `walk_only`
+(everything else). If `candidates` is empty, print:
+
+> 🍳 Nothing hot enough to cook — all N going to the walkthrough.
+
+and go straight to Phase 1 with the full findings list.
+
+**Verify gate.** For each candidate, dispatch one Agent with `model: "opus"`
+using the prompt in `verify-prompt.md`. Pass it: the finding (`file`, `line`,
+`body`, `suggestion`), the diff hunk around the cited line (±10 lines), the
+language hints loaded in Step 1, and the repo CLAUDE.md if present. Run
+candidates as concurrent background agents, then collect verdicts.
+
+- `verdict: "cook"` → confirmed; keep the finding in `to_apply`.
+- `verdict: "demote"`, or the agent errors, times out, or returns malformed
+  JSON → move the finding to `walk_only`. Uncertainty never auto-applies.
+
+**Apply.** For each finding in `to_apply`, open its file and apply the
+`suggestion` at the cited line with the Edit tool. If the Edit fails (the line
+drifted and no longer matches), move that finding to `walk_only` and continue —
+never force it.
+
+**Commit.** If at least one finding was applied, write the commit message to a
+temp file first (avoids nested-heredoc issues), then commit with `-F`:
+
+```bash
+# Write the message body to /tmp/raccoons-autofix-msg-<pr>.txt with the Write
+# tool — one "- file:line — <short body>" line per applied finding, then a
+# blank line, then the trailer (a blank line is required for git to parse it):
+#   Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+git add <each changed file>
+git commit -F /tmp/raccoons-autofix-msg-<pr>.txt
+```
+
+The message subject is: `🦝 auto-fixes: N high-confidence findings`.
+
+Capture the SHA with `git rev-parse HEAD` and store it as `auto_fix_commit_sha`.
+Record `mirror_disposition: "auto_fixed"` for each applied finding. Cooked
+findings do NOT enter the Phase 3 walkthrough. They are still emitted in the Phase 5 `findings` array with their `auto_fixed` disposition — recorded for downstream callers, just not walked.
+
+The `walk_only` findings carry on to Phase 1 and the normal walkthrough below.
+
 #### Phase 1: Show everything
 
 Print the full findings list — all findings visible at once, in importance
 order. Use the same format as default mode peer review:
 
 ```
+🍳 Auto-cooked (<count>) — committed as <auto_fix_commit_sha>
+   revert with: git reset --soft HEAD~1  (the auto-fix commit is HEAD here)
+
+  <n>. <file>:<line> — <body>   ✓ verified
+  … one line per cooked finding
+
 🪞 Mirror check — PR #<number> (<headRefName>)
 
 The raccoons found N things. By tier:
@@ -451,8 +536,14 @@ Suggested fix:
 ...
 ```
 
+Omit the "🍳 Auto-cooked" block entirely when `--let-em-cook` is unset or when
+zero findings were cooked. When present, it lists only the cooked findings; the
+tier counts and numbered list below cover the `walk_only` findings only.
+
 Print ALL findings before asking anything. The engineer reads the full list
-first.
+first. **Do not call AskUserQuestion until the full findings list is visible
+as text in the terminal.** The question and its options are for choosing an
+action only — they must never be the first place a finding appears.
 
 #### Phase 2: Pick what to act on
 
@@ -471,8 +562,23 @@ After printing all findings, use AskUserQuestion:
 
 For each selected finding:
 
-**Print the finding again** (same format as Phase 1) so the engineer doesn't
-have to scroll. Then use AskUserQuestion with these options:
+**First, output the full finding as text** — the engineer must be able to
+read the finding before being asked to act on it. **Do not call
+AskUserQuestion until the finding is fully displayed:**
+
+```
+─── Finding <i> of <N> ─────────────────────────────────
+📍 <file>:<line>  <tags joined with " · ">
+
+<finding body>
+
+Suggested fix:
+<suggestion code, indented two spaces; omit if no suggestion>
+```
+
+**Then, after the finding text is visible**, use AskUserQuestion with these
+options. The question header and option descriptions carry the action choices
+only — never the finding content itself:
 
 - **Fix** — open the file at the cited line, present the relevant code in the
   terminal, and walk through the change conversationally:
@@ -727,6 +833,8 @@ After the review posts, write the parsed structured findings to
     "fixed_count": 3,
     "skipped_count": 2,
     "deferred_count": 2,
+    "auto_fixed_count": 4,
+    "auto_fix_commit_sha": "abc123",
     "deferred_posted": true,
     "fixes_committed": "committed | staged | none"
   },
@@ -771,15 +879,20 @@ After the review posts, write the parsed structured findings to
   summarizes the walkthrough outcomes. `deferred_posted` is true if Prompt 1
   was answered "Post". `fixes_committed` reflects Prompt 2's answer
   (`"committed"`, `"staged"`, or `"none"`); `"none"` if fixed_count was 0.
+  `auto_fixed_count` is the number of findings cooked by `--let-em-cook` (0 when
+  the flag is unset). `auto_fix_commit_sha` is the SHA of the `🦝 auto-fixes`
+  commit, or `null` when nothing was cooked.
 - `source_comment_ids` is the list of GitHub Copilot comment IDs folded into a
   finding (mirror-check only), or `[]` for pure raccoon findings. On a fixed
   Copilot-backed finding, the thread reply/resolve happened in Phase 3.
 - `mirror_disposition` is `null` for non-mirror-check sessions or for
   findings not yet processed. In a mirror-check session, every finding gets
-  exactly one of `"fixed"`, `"skipped"`, or `"deferred"`. For deferred
-  findings that were posted (Prompt 1 = "Post"), `posted_inline` and
-  `comment_id` are populated normally. For fixed and skipped findings,
-  `posted_inline: false, comment_id: null`.
+  exactly one of `"fixed"`, `"skipped"`, `"deferred"`, or `"auto_fixed"`. An
+  `"auto_fixed"` finding was applied and committed in Phase 0 (`--let-em-cook`);
+  it has `posted_inline: false, comment_id: null` and never enters the
+  walkthrough. For deferred findings that were posted (Prompt 1 = "Post"),
+  `posted_inline` and `comment_id` are populated normally. For fixed and
+  skipped findings, `posted_inline: false, comment_id: null`.
 
 Always emit the file even if `findings` is empty (so the caller can
 distinguish "no findings" from "review failed").
