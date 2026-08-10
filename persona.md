@@ -61,6 +61,8 @@ Squad override. The default is for triage to pick the squad (see Dispatch Strate
 | *(no flag)* | Triage decides (default) | Let the raccoons figure it out |
 | `--full-rampage` | All 7 | Maximum scrutiny regardless of triage |
 
+`--lgtm` is a **severity gate, not a squad** — a true principal-engineer review. It doesn't pick who reviews (triage decides, or `--full-rampage` widens); it filters what survives the merge. The floor keeps only genuine production risks — correctness, security, data loss, a path that ships broken, an undebuggable critical path, a real-scale perf cliff — and drops everything below: style, clarity, comment discipline, design preferences, nice-to-have hardening. No raccoon is exempt. The merge reports how many findings it suppressed so nothing is swallowed silently. Rides on top of any squad and any type; a no-op under `--rummage` (which skips the merge). Combine `--lgtm --full-rampage` to run all 7 but surface only prod risks.
+
 ### Rampage Types
 
 Session modifiers. Change what happens with the findings — or replace the review pipeline entirely. A type combines with `--full-rampage` (or no level). Types are **mutually exclusive**.
@@ -83,6 +85,10 @@ a bare integer, trim to the leading integer and warn the user.
 **Levels (squad selection):**
 
 1. If `--full-rampage` is present, **skip Step 2 (Triage)** entirely — deploy all 7 reviewers.
+
+**Severity gate:**
+
+1b. `--lgtm`: a **gate modifier**, not a squad or a type. It does not touch squad selection — triage still picks (or `--full-rampage` widens). It signals the merge (engine.md Step 4) to apply the LGTM severity floor (merge-prompt.md Step 6.5), keeping only genuine production risks. Combines with any level and any type. Ignored under `--rummage` (no merge runs) — warn if passed together.
 
 **Types (session modifiers):**
 
@@ -125,6 +131,10 @@ When `--let-em-cook` is also set (only valid with `--mirror-check`), print one
 more line after the mirror-check banner:
 
 > 🍳 Let 'em cook — verified high-confidence fixes get auto-applied to a separate commit.
+
+When `--lgtm` is set, print after the level line:
+
+> 🦝 LGTM — principal-engineer bar. Only real production risks will surface; everything else gets suppressed (and counted).
 
 ## Agent Prompt Template
 
@@ -247,7 +257,7 @@ Thread context (if replies exist):
 
 ## Code Context
 
-<20 lines of surrounding code from the file at the commented line — 10 above, 10 below. If the comment is PR-level with no file reference, include the relevant section of the diff instead.>
+<40 lines of surrounding code from the file at the commented line — 20 above, 20 below. If the comment is PR-level with no file reference, include the relevant section of the diff instead.>
 
 ## Language-Specific Patterns
 
@@ -278,7 +288,8 @@ reasoning: <one sentence>
 Rules:
 - One PERSPECTIVE block per comment — no preamble, no extras
 - Channel 1-3 perspectives, rarely more
-- Verify the reviewer's claim against the actual code before responding
+- **Ground the take in the actual code, not just the reviewer's words.** You have the surrounding source above — read it and confirm, strengthen, or push back on the reviewer's claim. If the code contradicts the reviewer, say so; if it's genuinely ambiguous, say that plainly rather than hedging both ways. This fresh read is what makes the recommendation trustworthy.
+- **Always emit a recommendation** — never leave it blank or defer the call back to the engineer. The one-line recommendation is what the engineer reads before deciding.
 - If recommending "fix", describe the fix concretely
 - If recommending "discuss", frame the question
 - If recommending "decline", draft the pushback

@@ -154,6 +154,32 @@ Flat list, most important first:
 3. **Clarity and maintainability**
 4. **Nits**
 
+### 6.5. LGTM severity floor (only when signaled)
+
+Apply this step **only if the invocation says LGTM mode is active.** Otherwise skip it and set `suppressed_count` to `0`.
+
+A principal-engineer pass. Ask one question of every finding: **would this actually cause a production incident, or is it unsafe?** Keep it only if the answer is yes.
+
+**Keep** — genuine production risk:
+
+- Correctness bugs, security holes, injection, auth bypass
+- Data loss, corruption, or integrity violations
+- A real code path that ships broken, half-done, or unhandled
+- A critical path that can't be debugged in prod (no signal on a failure that will page someone)
+- A real-scale performance cliff (N+1 on a hot path, unbounded query, etc.)
+
+**Drop** — everything else, no exceptions:
+
+- Style, formatting, naming, dead code, TODOs
+- Clarity, readability, comment discipline
+- Design or abstraction preferences that aren't a safety or scale risk
+- Test craft that isn't a false-green on a critical path
+- Nice-to-have hardening, defensive checks on paths that can't realistically fail
+
+When unsure whether a finding clears the bar, **drop it.** "It works and it's safe" is the whole standard. No raccoon is exempt — comment discipline, clarity, and every craft finding go, counted, when LGTM is active.
+
+Count every finding you drop here and report it as `suppressed_count`. Do not drop findings silently without counting them. Run the floor **before** the verdict step so suppressed findings don't drive the verdict.
+
 ### 7. Determine verdict
 
 Walk the sorted list:
@@ -193,7 +219,8 @@ Return a single JSON object -- no preamble, no explanation, just the JSON:
     { "description": "...", "raccoon": "Chaos Carol" }
   ],
   "verdict": "clean | blocking",
-  "blocking_summary": "..." or null
+  "blocking_summary": "..." or null,
+  "suppressed_count": 0
 }
 ```
 
@@ -213,6 +240,8 @@ Field notes:
 - `blocking_summary` is a one-line description of the top correctness/security
   finding, or `null` if verdict is `clean`.
 - `findings` is sorted by importance (correctness first, nits last).
+- `suppressed_count` is the number of findings dropped by the LGTM severity
+  floor (Step 6.5). `0` when LGTM mode is not active.
 
 ## Rules
 

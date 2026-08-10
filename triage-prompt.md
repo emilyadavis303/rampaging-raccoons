@@ -40,10 +40,17 @@ Return ONLY a JSON object with no surrounding text:
 ```json
 {
   "squad": ["chaos-carol", "the-oracle", "inspector-bandit"],
+  "change_type": "mutative",
   "modified_identifiers": ["ClassName#method_name", "package.FuncName"],
   "reasoning": "one sentence — what this diff needs and why this squad"
 }
 ```
+
+`change_type` is the coarse classification of the diff — one of `mechanical`,
+`additive`, `mutative`. You're already reasoning about this to pick the squad
+(the heuristics below are keyed on it); emit it so downstream callers and
+re-review correlation can use it. It does not replace squad-picking — squad is
+still the primary output.
 
 ## Picking the squad
 
@@ -83,6 +90,28 @@ Default heuristics — adjust based on what's actually in the diff:
 
 Treat these as heuristics, not rules. If the diff calls for a different mix,
 pick what the diff actually needs.
+
+## Classifying `change_type`
+
+- **`mechanical`** — renames, version bumps, config toggles, reformatting,
+  moving code without touching logic, docs/comment-only. Key signal: system
+  behavior is identical before and after.
+- **`additive`** — new files, methods, tests, routes, columns; existing code
+  untouched or only trivially extended (a new import line, a new registry
+  entry). Key signal: existing behavior untouched, new behavior introduced.
+- **`mutative`** — modifying existing logic, control flow, signatures, queries,
+  API contracts, validation, or error handling. Key signal: existing behavior
+  changes in a way that could affect callers or downstream systems.
+
+Edge cases:
+
+- Adds a new file AND modifies an existing one → classify on the modification.
+  Trivial existing change (import, registry line) → `additive`; logic change →
+  `mutative`.
+- A rename that also changes behavior → `mutative`.
+- Adding a test for existing untested code without changing the code →
+  `additive`.
+- Deleting code → `mutative` (removing behavior is a behavior change).
 
 ## `modified_identifiers`
 

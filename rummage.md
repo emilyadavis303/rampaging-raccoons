@@ -44,6 +44,38 @@ Discussion comments (issue-level):
 gh api repos/{owner}/{repo}/issues/$ARGUMENTS/comments --paginate
 ```
 
+**3b. Review threads — node ids for resolving (GraphQL).** The REST fetch above
+gives each inline comment's `databaseId`, but resolving a thread needs the
+thread's GraphQL **node id**, which REST never returns. One GraphQL call yields
+the thread node id, its `isResolved` state, and every comment's `databaseId` —
+enough to map each REST inline comment to its thread:
+
+```bash
+gh api graphql -f owner={owner} -f repo={repo} -F pr=$ARGUMENTS -f query='
+  query($owner:String!,$repo:String!,$pr:Int!,$cursor:String){
+    repository(owner:$owner,name:$repo){
+      pullRequest(number:$pr){
+        reviewThreads(first:100, after:$cursor){
+          pageInfo{ hasNextPage endCursor }
+          nodes{
+            id
+            isResolved
+            comments(first:50){ nodes{ databaseId } }
+          }
+        }
+      }
+    }
+  }'
+```
+
+**Paginate** — `reviewThreads` caps at 100 per page; omit `cursor` on the first
+call, then repeat with `-F cursor=<endCursor>` while `hasNextPage` is true and
+merge the nodes. Build a `databaseId → {thread_id, is_resolved}` map: a thread's
+node `id` keys off any comment `databaseId` it contains. Only **inline review
+comments** live in threads — review-body and issue-level (discussion) comments
+have no thread node and are **not resolvable** (reply-only; see §Thread
+resolution mechanic).
+
 **4. Local branch pre-flight** — verify the PR's branch is checked out locally (same check engine.md describes for the self branch).
 
 **5. Repo conventions + custom context** — same as peer/self Batch A items 5-6.
@@ -64,6 +96,8 @@ Parse the fetched comments into a structured inventory. For each comment, extrac
 - `path` — file path (inline only, null for others)
 - `line` — line number (inline only, null for others)
 - `state` — resolved/unresolved (where available)
+- `thread_id` — GraphQL thread node id from the 3b map (inline only; null for review-body/discussion, which have no thread)
+- `is_resolved` — from the 3b map (inline only)
 - `created_at` — timestamp
 - `in_reply_to` — parent comment ID if this is a thread reply
 
@@ -71,9 +105,22 @@ Parse the fetched comments into a structured inventory. For each comment, extrac
 
 - Exclude comments authored by the PR author (you don't need to respond to your own comments)
 - Exclude bot comments (CI bots, linters, automated checks) — **but keep Copilot** (`source: copilot`); it's a reviewer, not noise
-- Exclude comments that are already resolved
-- Exclude comments where the PR author has already replied substantively (not just "done" or "fixed")
+- Exclude comments whose thread is already resolved (`is_resolved: true`)
 - Group thread replies with their parent — present the full thread as one unit
+
+**Idempotency — the marker means "don't repost," not "skip."** A prior rummage
+run may have posted a reply carrying the `<!-- raccoons-rummage-reply -->` marker
+(see §Thread resolution mechanic) and then crashed before resolving the thread.
+Do **not** filter that thread out — it's unresolved, so it still needs closing.
+Keep it in the working set and walk it, but treat the marker as a signal to
+**skip reposting the reply and go straight to resolve** on any disposition that
+resolves (see §Thread resolution mechanic), so the run doesn't stack a duplicate
+reply. `resolveReviewThread` is idempotent, so re-attempting
+the resolve on an already-resolved thread is harmless.
+
+Separately, exclude comments where the PR author has already replied
+**substantively in their own words** (not a marker-stamped raccoons reply, and
+not a bare "done"/"fixed") — those are genuinely handled by a human.
 
 **Categorize remaining comments:**
 
@@ -97,6 +144,13 @@ Print the inventory summary:
 If zero actionable comments remain after filtering, print: *"🦝 Nothing to rummage through — all feedback is addressed or informational."* and exit.
 
 ## Step 3: Interactive walkthrough
+
+**Escape hatch.** Tell the engineer up front they can say **"stop"** or **"post
+what we have"** at any point — mid-comment, mid-draft, whenever. It ends the walk
+immediately: every comment not yet acted on becomes `skipped`, and the run jumps
+straight to Step 4 wrap-up, which still posts any saved replies and offers the
+commit prompt for edits already made. Nothing queued is lost; nothing pending is
+forced.
 
 For each comment in the sorted inventory, run this loop:
 
@@ -127,14 +181,17 @@ engineer reads the trust level at a glance.
 - Repo CLAUDE.md
 - Custom context (my-context.md)
 
-**Step C: Show Boss's take** — parse Boss's `PERSPECTIVE:` block and print it:
+**Step C: Show Boss's take** — parse Boss's `PERSPECTIVE:` block and print it.
+**Always emit a recommendation line, every comment, before the prompt** — never
+jump to AskUserQuestion without one. Boss's take is grounded in a fresh read of
+the code on disk (Step B), so the recommendation reflects what the code actually
+shows now, not just the reviewer's assertion:
 
 ```
 🦝 Boss (channeling <channeled tags>):
 <take>
 
-Recommendation: <recommendation>
-<reasoning>
+→ Recommendation: Fix | Discuss | Acknowledge | Decline — <reason>
 ```
 
 **Then, after both the comment and Boss's take are visible**, use AskUserQuestion with these options:
@@ -151,9 +208,9 @@ The engineer can also use **Other** to type freeform questions or comments — r
 
 For Fix and all Respond sub-types: show the draft reply and use AskUserQuestion:
 
-- **Post** — post the reply to GitHub immediately
+- **Post** — post the reply to GitHub immediately (with marker), then resolve the thread if the disposition calls for it — see §Thread resolution mechanic
 - **Edit** — engineer provides changes, re-present, ask again
-- **Save for later** — save the reply, post all at the end
+- **Save for later** — save the reply, post all at the end (the end-of-run post pass resolves each thread the same way)
 
 ### Track progress
 
@@ -163,6 +220,7 @@ For each comment, record:
 - `reply_draft` — the composed reply text (null if skipped)
 - `reply_posted` — whether the reply was posted immediately
 - `file_edited` — whether a file was changed (fix only)
+- `thread_resolved` — whether the thread was resolved (inline threads only; see §Thread resolution mechanic)
 
 ## Step 4: Wrap up
 
@@ -211,6 +269,53 @@ Keep replies concise:
 - **Acknowledge:** "Agreed — tracking this separately in <ticket/issue>." or "Good point, though I think it's out of scope for this PR because <reason>."
 - **Decline:** "I considered this, but <reason the current approach is preferred>. Happy to discuss further."
 
+## Thread resolution mechanic
+
+The canonical reply-and-resolve mechanic for both rummage and mirror-check's
+Copilot-backed findings (engine.md points here). Two moving parts: a marker that
+makes replies idempotent, and the GraphQL resolve.
+
+**Marker.** Every reply this skill posts ends with the marker on its own line:
+
+```
+<!-- raccoons-rummage-reply -->
+```
+
+Post the reply `in_reply_to` the finding comment:
+
+```bash
+gh api --method POST repos/{owner}/{repo}/pulls/$ARGUMENTS/comments \
+  -F in_reply_to=<comment_id> -f body="<reply>
+
+<!-- raccoons-rummage-reply -->"
+```
+
+The marker is what Step 2's idempotency filter keys off: a re-run sees it and
+skips reposting, going straight to resolve. Without it, a crash between posting
+and resolving would double-post the reply on the next run.
+
+**Resolve.** Only inline review threads carry a `thread_id` (from the 3b map) and
+can be resolved; review-body and issue-level comments have no thread — reply
+only, never attempt a resolve. When the disposition closes the concern, resolve:
+
+```bash
+gh api graphql -f threadId=<thread_id> -f query='
+  mutation($threadId:ID!){ resolveReviewThread(input:{threadId:$threadId}){ thread{ id } } }'
+```
+
+`resolveReviewThread` is idempotent — retrying it on an already-resolved thread
+is a safe no-op, which is what makes the crash-recovery path (marker present,
+thread still unresolved) clean.
+
+**When to resolve, by disposition:**
+
+- **Fix** — resolve. The concern is addressed in the code.
+- **Decline / Acknowledge** — resolve **only for Copilot** threads (a bot's
+  thread doesn't stay open once you've answered it). On a **human** thread, leave
+  it open — the reviewer closes their own thread once satisfied.
+- **Discuss** — never resolve; you're awaiting the reviewer's reply.
+- **Skip** — never resolve; nothing was done.
+
 ## Findings emission
 
 After the walkthrough, write a rummage-specific JSON to `/tmp/raccoons-rummage-<repo>-<pr>.json`:
@@ -227,6 +332,7 @@ After the walkthrough, write a rummage-specific JSON to `/tmp/raccoons-rummage-<
   "comments": [
     {
       "github_comment_id": 123456,
+      "thread_id": "PRRT_kwDO...",
       "type": "inline_review",
       "source": "human",
       "author": "reviewer-name",
@@ -238,7 +344,8 @@ After the walkthrough, write a rummage-specific JSON to `/tmp/raccoons-rummage-<
       "channeled": ["🌪️ Chaos Carol", "🥃 Cranky Hank"],
       "recommendation": "fix",
       "reply_posted": true,
-      "file_edited": true
+      "file_edited": true,
+      "thread_resolved": true
     }
   ]
 }

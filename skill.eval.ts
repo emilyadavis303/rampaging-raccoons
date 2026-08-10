@@ -24,5 +24,10 @@ describe("rampaging-raccoons skill discovery", () => {
       skill: "rampaging-raccoons",
       signals: ["bomb-sniffer", "review", "raccoons", "quick"],
     },
+    {
+      query: "give PR 1234 a principal-engineer review — only real prod risks, skip the nits",
+      skill: "rampaging-raccoons",
+      signals: ["lgtm", "principal-engineer", "production risks", "severity gate"],
+    },
   ]);
 });

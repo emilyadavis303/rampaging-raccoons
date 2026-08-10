@@ -90,8 +90,29 @@ Drop ones already resolved. Route these to the merge agent's **input 5** (Step
 input 3 they'd strip the overlapping raccoon finding instead of merging with
 it, which is the opposite of the fold-in.
 
+**Also capture each comment's thread node id** — a Fix in the walkthrough resolves
+the thread, and `resolveReviewThread` needs the GraphQL node id, which the REST
+fetch above does not return. Run the `reviewThreads` GraphQL query from
+`rummage.md` §Step 1 item 3b and build the same `databaseId → thread_id` map;
+attach the `thread_id` to each Copilot comment. Threads already resolved are
+dropped here just as above.
+
 In peer/default and `--casing-the-joint` modes, skip this fetch — Copilot stays
 in the existing-comments strip path, unchanged.
+
+**4c. Timeline (issue-level) comments — bot reviews (mirror-check only)**
+
+The item-3 inline fetch and item-4 review-object fetch both miss comments posted
+to the PR *conversation timeline* (issue comments) — which is where CI bots like
+`claude[bot]` post automated security reviews. Fetch those too:
+
+```bash
+gh api repos/{owner}/{repo}/issues/$ARGUMENTS/comments --paginate
+```
+
+Keep comments whose author login contains `copilot` or `claude` (or is otherwise
+a review bot). Route them to the merge agent's **input 5** alongside the 4b
+Copilot comments. Human timeline chatter that isn't a review can be dropped.
 
 **Verify "addressed" claims:** Don't trust reply comments that say "Addressed
 in \<sha\>" — the fix may be incomplete or reverted. For any comment marked as
@@ -121,10 +142,28 @@ git branch --show-current
 
 Compare the output against `headRefName` from the PR metadata fetched in Batch A.
 
-- **If they match:** continue normally.
+- **If they match:** continue to the SHA guard below.
 - **If they don't match:** error and exit:
 
   > ❌ This mode needs PR #<number>'s branch (`<headRefName>`) checked out locally. You're on `<current_branch>`. Check out the PR's branch first, or use `--casing-the-joint` for read-only scouting.
+
+  Do not proceed. Return immediately.
+
+**SHA guard — the branch name matching is not enough.** A local branch with the
+right name can still sit behind the PR's head (someone pushed a commit you
+haven't pulled). Every downstream `Read`/`Edit`/reply then runs against a tree
+that isn't what the PR shows, so a fix lands on stale code and a resolve closes
+a thread the reviewer is still looking at. Compare the PR head SHA to local
+`HEAD`:
+
+```bash
+git rev-parse HEAD          # compare against .head.sha from the Batch A metadata
+```
+
+- **If they match:** continue normally.
+- **If they don't match:** error and exit:
+
+  > ❌ Your local `<headRefName>` is at `<local_sha>`, but PR #<number>'s head is `<pr_head_sha>`. Pull the PR branch (`git pull`) so your working tree matches what's under review, then re-run.
 
   Do not proceed. Return immediately.
 
@@ -374,19 +413,52 @@ After all agents return:
    - **(mirror-check only) Copilot comments to fold in** (input 5) — the full
      Copilot comments from Batch A 4b. Omit this input in all other modes.
 
+   If `--lgtm` is in the invocation context, state in the merge prompt that
+   **LGTM mode is active** so the merge applies its severity floor
+   (merge-prompt.md Step 6.5) — keep only genuine production risks, drop and
+   count the rest.
+
    The merge agent returns a JSON object with `findings`, `positives`,
-   `verdict`, and `blocking_summary`. Findings folded from or matched to a
-   Copilot comment carry a `🤖 Copilot` tag and a non-empty `source_comment_ids`.
+   `verdict`, `blocking_summary`, and `suppressed_count` (non-zero only under
+   `--lgtm`). Findings folded from or matched to a Copilot comment carry a
+   `🤖 Copilot` tag and a non-empty `source_comment_ids`.
 
 3. **Parse the returned JSON** — if the merge agent returns malformed JSON
    (fails `JSON.parse` or equivalent), retry the merge agent once with the same
    inputs. If the second attempt also fails, fall back to presenting raw agent
-   outputs to the user in Step 5.
+   outputs to the user in Step 5 (skip fingerprinting).
 
-Re-review dedup happens via the existing-comment fetch in Step 1 Batch A
-(injected into each agent's prompt as "Do NOT duplicate any of these"). No
-fingerprinting needed — the agents see the prior comments by body and skip
-them.
+4. **Fingerprint** — for each finding in the merge agent's JSON, generate a
+   normalized issue token set used for correlating findings across re-reviews.
+   This step stays in the orchestrator, not in the merge agent.
+
+   Launch one Agent with `model: "haiku"` and pass it all finding bodies in a
+   single batched prompt. Ask it to return a JSON array, one entry per finding,
+   each with 4-8 kebab-case tokens describing the *kind* of issue (not the
+   specific identifier names). Examples:
+   - `["nil-template-identifier", "no-validation", "silent-passthrough"]`
+   - `["compact-vs-compact-blank", "behavior-change", "filter-semantics"]`
+   - `["test-passes-for-wrong-reason", "hardcoded-default-value"]`
+
+   Tokens should be stable across phrasings of the same concern. Do NOT include
+   agent names, file paths, or line numbers in the tokens.
+
+   Attach the token list to each finding as `fingerprint_tokens`. Also derive
+   and attach `file_basename` (just the filename, no path). Assign each finding
+   a stable `id` of the form `f_001`, `f_002`, ... in sort order.
+
+   If the Haiku call fails or returns malformed JSON, fall back to an empty
+   token list — findings still post normally; only re-review correlation is
+   degraded.
+
+Two separate mechanisms handle re-reviews, and both run: **dedup** (don't
+re-post an issue already on the PR) happens via the existing-comment fetch in
+Step 1 Batch A, injected into each agent's prompt as "Do NOT duplicate any of
+these" — agents see prior comments by body and skip them. **Correlation**
+(recognizing that a finding is the *same issue* seen on a prior review, even if
+reworded) is what the fingerprint tokens above enable for watcher/re-review
+callers. Dedup keeps the PR clean; fingerprints let callers track an issue
+across reviews.
 
 ## Step 5: Confirm
 
@@ -417,6 +489,14 @@ Review Summary Voice from `persona.md` for formatting.
 Low-confidence findings have already been dropped by the Step 3.5 filter
 (scored `<80`). The findings you see survived both the confidence filter
 and the merge agent's verify pass.
+
+If `--lgtm` is active, print a banner above the findings so the raised bar is
+visible, and add the suppression line only when `suppressed_count > 0`:
+
+```
+🦝 LGTM — principal-engineer bar. Only real production risks below.
+   Suppressed <suppressed_count> lower-severity findings (style, clarity, nits).
+```
 
 Use AskUserQuestion with these options:
 
@@ -515,6 +595,7 @@ The raccoons found N things. By tier:
 - Clarity: <count>
 - Nits: <count>
 (<count> folded in from Copilot)   ← omit this line if no Copilot comments
+(<count> suppressed by --lgtm)   ← omit unless --lgtm active and suppressed_count > 0
 
 The good stuff 🗑️✨
 - <2-3 positives>
@@ -598,13 +679,23 @@ only — never the finding content itself:
 The engineer can also use **Other** to type freeform questions — respond
 conversationally, then re-present the options.
 
+**Escape hatch.** Tell the engineer at the start of the walkthrough they can say
+**"stop"** or **"apply what we have"** at any point. It ends the walk
+immediately: every finding not yet acted on becomes `skipped`, and the run jumps
+to Phase 4 — which still runs the defer and commit prompts for whatever was
+already fixed or deferred. Nothing done so far is lost; nothing pending is forced.
+
 **Copilot-backed findings** (`source_comment_ids` non-empty) are backed by a
 real comment thread on the PR, so the actions behave a little differently:
 
 - **Fix** — after applying the edit, offer to reply `"Fixed."` and resolve each
-  thread in `source_comment_ids` (same reply/resolve mechanic as rummage). For a
-  merged finding (raccoon + Copilot), the raccoon's fix resolves the Copilot
-  thread too.
+  thread in `source_comment_ids` using the canonical **§Thread resolution
+  mechanic** in `rummage.md` (marker `<!-- raccoons-rummage-reply -->` on the
+  reply, then `resolveReviewThread` on the thread node id). Resolving needs the
+  thread's GraphQL node id — capture it in step 4b, since the REST comment fetch
+  only returns the comment `databaseId`, not the thread id. The marker keeps a
+  re-run from stacking a duplicate `"Fixed."` reply. For a merged finding
+  (raccoon + Copilot), the raccoon's fix resolves the Copilot thread too.
 - **Defer** — do **not** post a new inline comment in Phase 4; the comment
   already lives on the PR. Leave the thread as-is.
 - **Skip** — leave the thread untouched.
@@ -838,19 +929,25 @@ After the review posts, write the parsed structured findings to
     "deferred_posted": true,
     "fixes_committed": "committed | staged | none"
   },
+  "change_type": "mutative",
   "modified_identifiers": ["User#eligible_for_billing?", "BillingService#process"],
   "verdict": "clean",
   "blocking_summary": null,
+  "lgtm": false,
+  "suppressed_count": 0,
   "review_id": 1234567890,
   "review_url": "https://github.com/...",
   "posted_at": "2026-04-15T18:39:21Z",
   "findings": [
     {
+      "id": "f_001",
       "file": "app/services/foo.rb",
+      "file_basename": "foo.rb",
       "line": 42,
       "tags": ["tag1", "tag2"],
       "body": "...",
       "suggestion": "next unless client",
+      "fingerprint_tokens": ["nil-template-identifier", "no-validation"],
       "mirror_disposition": "fixed",
       "posted_inline": false,
       "comment_id": null,
@@ -875,6 +972,14 @@ After the review posts, write the parsed structured findings to
 - `modified_identifiers` is populated from the Step 1 Batch C signature scan
   when blast-radius ran, from triage when it didn't skip, or `[]` when neither
   applied. Callers may cache this for use in subsequent re-reviews.
+- `change_type` is the coarse diff classification from triage (`mechanical`,
+  `additive`, `mutative`), or `null` when triage was skipped (pinned squad,
+  `--full-rampage`, or infra-dominant bypass).
+- `id`, `file_basename`, and `fingerprint_tokens` come from the Step 4
+  fingerprint pass. `id` is stable within a review (`f_001`…); watcher/re-review
+  callers match `fingerprint_tokens` (plus `file_basename`) to correlate a
+  finding with the same issue on a prior review. `fingerprint_tokens` is `[]`
+  when the fingerprint pass failed — findings still post, correlation degrades.
 - `mirror_check` is `null` for non-mirror-check sessions. When present, it
   summarizes the walkthrough outcomes. `deferred_posted` is true if Prompt 1
   was answered "Post". `fixes_committed` reflects Prompt 2's answer

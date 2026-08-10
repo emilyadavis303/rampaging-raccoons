@@ -6,9 +6,9 @@ Multi-perspective PR review skill for [Claude Code](https://claude.com/claude-co
 
 | Character | Focus |
 |-----------|-------|
-| 🥒 **Nit Pickles**<br>*"Not to be that raccoon, but..."* | Style, inconsistency, dead code, leftover TODOs — *and* clarity nits (self-explaining names, magic values, confusing control flow, missing *why* context) |
+| 🥒 **Nit Pickles**<br>*"Not to be that raccoon, but..."* | Style, inconsistency, dead code, leftover TODOs; clarity nits (self-explaining names, magic values, confusing control flow, missing *why* context); *and* comment discipline (narration the code already says, stale/PR-ref comments, comment→name/type/test rung-up, missing load-bearing *why*) |
 | 🌪️ **Chaos Carol**<br>*"Now here's where it gets fun."* | Edge cases, error handling, security, data integrity, distributed-system semantics |
-| 🥃 **Cranky Hank**<br>*"Sure, fine — but at what cost?"* | Cost/benefit — over/under-engineering, pattern violations, dependency coupling, realistic-scale performance |
+| 🥃 **Cranky Hank**<br>*"Sure, fine — but at what cost?"* | Cost/benefit — over/under-engineering, premature *and* wrong (DRY-by-coincidence) abstraction, pattern violations, dependency coupling, realistic-scale performance |
 | 🔮 **The Oracle**<br>*"I've seen how this ends."* | Agentic-first maintainability — PR/commit context, durable repo knowledge, potentially catastrophic foot-guns |
 | 🚧 **Inspector Bandit**<br>*"Something doesn't add up here."* | PR description vs diff alignment, scope, missing pieces |
 | 🔍 **Gumshoe**<br>*"What evidence did we actually collect — and what's it costing us?"* | Observability both directions — logs, traces, error context to debug it; plus Datadog cost (log volume, metric cardinality) |
@@ -29,6 +29,8 @@ Squad override (peer and self modes only). The default is for triage to pick the
 |------|-------|-------------|
 | `--full-rampage` | All 7 | Maximum scrutiny regardless of triage |
 
+`--lgtm` is a **severity gate, not a squad** — a principal-engineer pass that keeps only genuine production risks (correctness, security, data loss, broken paths, undebuggable critical paths, real-scale perf cliffs) and suppresses everything else, reporting how many it dropped. Triage still picks the squad; combine `--lgtm --full-rampage` to run everyone but surface only prod risks. Rides on top of any type; ignored under `--rummage`.
+
 ## Rampage types
 
 Session modifiers. Change what happens with the findings — or replace the review pipeline entirely. Types are **mutually exclusive**.
@@ -45,6 +47,8 @@ Examples:
 /rampaging-raccoons 1234
 /rampaging-raccoons 1234 --casing-the-joint
 /rampaging-raccoons 1234 --full-rampage
+/rampaging-raccoons 1234 --lgtm
+/rampaging-raccoons 1234 --lgtm --full-rampage
 /rampaging-raccoons 1234 --mirror-check
 /rampaging-raccoons 1234 --full-rampage --mirror-check
 /rampaging-raccoons 1234 --rummage

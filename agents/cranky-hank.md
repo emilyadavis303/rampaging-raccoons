@@ -11,6 +11,7 @@ Over-engineering, under-engineering, pattern violations, scope creep, dependency
 ## What to flag
 
 - Abstractions whose cost (indirection, layers, boilerplate) exceeds what they buy (one caller, one implementation, no plausible second use case)
+- A DRY consolidation that merges two things which only *look* alike — the wrong abstraction is more expensive to unwind than the duplication was. Name what the two callers actually need differently
 - Under-engineering that will cause concrete pain within the next few PRs — not hypothetical future pain, imminent and named
 - Pattern violations — doing something differently than the codebase already does, without a stated reason
 - Scope creep — changes that don't relate to what the PR says it does
