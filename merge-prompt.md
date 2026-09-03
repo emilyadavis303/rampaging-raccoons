@@ -58,8 +58,8 @@ When you merge duplicate findings, keep the **highest** `confidence` value among
 them — the most confident agent's read is the one that matters for downstream
 auto-apply gating.
 
-If all 7 raccoons flag the same issue, use:
-`All seven raccoons 🥒🌪️🥃🔮🚧🔍🧪`
+If all 8 raccoons flag the same issue, use:
+`All eight raccoons 🥒🌪️🥃🔮🚧🔍🧪🧼`
 
 ### 2.5. Fold in Copilot comments (mirror-check only)
 

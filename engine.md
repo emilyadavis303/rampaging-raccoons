@@ -298,7 +298,8 @@ issues (its entire "catastrophic blast radius" section applies directly to
 Terraform), Chaos Carol hunts for failure modes and invalid assumptions, and
 Inspector Bandit checks that the change matches the description. The Rails-
 focused raccoons (Nit Pickles, Cranky Hank, Squinty, Gumshoe)
-add noise without signal on infra PRs.
+add noise without signal on infra PRs, and Squeaky's comment trims aren't what
+a destructive-change review needs surfaced first.
 
 If infra files represent <80% of changed lines (mixed PR), run triage normally.
 
@@ -320,7 +321,7 @@ picks the squad directly. The agent returns a JSON object:
 
 Validate the returned slugs against the roster in `persona.md`. If any slug is
 unknown, drop it and continue with the rest. If `squad` is empty after
-validation, fall back to dispatching all 7 reviewers (better noisy than blind).
+validation, fall back to dispatching all 8 reviewers (better noisy than blind).
 
 Print the result:
 
@@ -337,8 +338,8 @@ Read the Agent Roster and Dispatch Strategy from `persona.md`.
 
 1. **Read the persona's roster and dispatch strategy** from `persona.md`.
 2. **If `--full-rampage` is in the invocation context**, **skip Step 2
-   (Triage)** entirely and dispatch all 7 reviewers. Print:
-   > 🦝 **Full rampage** — deploying all 7 raccoons.
+   (Triage)** entirely and dispatch all 8 reviewers. Print:
+   > 🦝 **Full rampage** — deploying all 8 raccoons.
 3. **Otherwise, use the `squad` list from triage** to select which agents to
    dispatch.
 4. **Construct each agent's prompt** using the persona's Agent Prompt Template
