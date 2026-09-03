@@ -88,7 +88,7 @@ Drop a new `.md` file in `languages/` to add language-specific review patterns. 
 
 ## Adding raccoons
 
-Drop a new `.md` file in `agents/` to add a perspective. Remove one to retire it. Update the dispatch table in `persona.md` if the new raccoon should join a specific squad.
+Drop a new `.md` file in `agents/` to add a perspective. Remove one to retire it. A new raccoon also needs a row in the roster table in `persona.md` and an entry in `triage-prompt.md` — triage reads that roster to pick the squad, so a raccoon missing from it never gets dispatched except under `--full-rampage`.
 
 ## Architecture
 

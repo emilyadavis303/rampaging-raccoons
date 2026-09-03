@@ -571,9 +571,14 @@ mirror-check proceeds to Phase 1 unchanged, exactly as today.
   suggestion is a drop-in replacement for the cited code, which says nothing
   about whether the code should exist at all, so a deletion can never earn a
   `cook` verdict honestly. Route these to the walkthrough, AND
-- its `file:line` is present in the diff line map built in Step 1 Batch B.
+- its `file:line` is present in the diff line map built in Step 1 Batch B, AND
+- if it carries `end_line`, that endpoint is in the line map too, in the same
+  hunk as `line`. Step 6 can afford a softer rule here — an unvalidated range
+  there just relocates the finding to the review body, and nothing is written.
+  Cook edits the working tree and commits, so a range whose end escapes the diff
+  would rewrite and commit lines the PR never touched.
 
-Partition the merged findings into `candidates` (all four hold) and `walk_only`
+Partition the merged findings into `candidates` (all five hold) and `walk_only`
 (everything else). If `candidates` is empty, print:
 
 > 🍳 Nothing hot enough to cook — all N going to the walkthrough.
