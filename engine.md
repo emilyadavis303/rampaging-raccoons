@@ -564,9 +564,15 @@ mirror-check proceeds to Phase 1 unchanged, exactly as today.
 - it survived Step 3.5 (every finding reaching here did — the confidence filter
   is a pre-condition, not a separate numeric cutoff), AND
 - its `suggestion` is non-empty (no fix code = nothing to apply), AND
+- its `suggestion` is not the literal `cut entirely` — that sentinel means
+  delete the anchored lines, and deleting code unattended is a different risk
+  class from replacing it. `verify-prompt.md` asks the verifier whether the
+  suggestion is a drop-in replacement for the cited code, which says nothing
+  about whether the code should exist at all, so a deletion can never earn a
+  `cook` verdict honestly. Route these to the walkthrough, AND
 - its `file:line` is present in the diff line map built in Step 1 Batch B.
 
-Partition the merged findings into `candidates` (all three hold) and `walk_only`
+Partition the merged findings into `candidates` (all four hold) and `walk_only`
 (everything else). If `candidates` is empty, print:
 
 > 🍳 Nothing hot enough to cook — all N going to the walkthrough.
@@ -584,9 +590,12 @@ candidates as concurrent background agents, then collect verdicts.
   JSON → move the finding to `walk_only`. Uncertainty never auto-applies.
 
 **Apply.** For each finding in `to_apply`, open its file and apply the
-`suggestion` at the cited line with the Edit tool. If the Edit fails (the line
-drifted and no longer matches), move that finding to `walk_only` and continue —
-never force it.
+`suggestion` with the Edit tool. A finding carrying `end_line` replaces the
+whole `line`..`end_line` span — the suggestion was written for the entire block,
+so applying it to the first line alone leaves the rest of the block behind and
+corrupts the file. A finding without `end_line` replaces the cited line only. If
+the Edit fails (the lines drifted and no longer match), move that finding to
+`walk_only` and continue — never force it.
 
 **Commit.** If at least one finding was applied, write the commit message to a
 temp file first (avoids nested-heredoc issues), then commit with `-F`:
