@@ -312,6 +312,7 @@ picks the squad directly. The agent returns a JSON object:
 ```json
 {
   "squad": ["chaos-carol", "the-oracle", "inspector-bandit"],
+  "change_type": "mutative",
   "modified_identifiers": ["ClassName#method_name"],
   "reasoning": "one sentence"
 }
