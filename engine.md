@@ -806,13 +806,56 @@ GitHub API to 422 and reject the **entire** review.
 For each finding:
 - If the `file` + `line` exists in the diff line map -> keep it as an inline
   comment
-- If the `file` exists in the diff but the `line` does not -> try to snap to the
-  nearest valid line in that file (within +/-5 lines). If no nearby line exists,
+- If the `file` exists in the diff but the `line` does not -> for a single-line
+  finding, try to snap to the nearest valid line in that file (within +/-5
+  lines). Never snap a ranged finding (one carrying `end_line`) — snapping moves
+  only `line`, which shifts the replacement span out from under the
+  `suggestion`; see **Multi-line suggestions** below. If no nearby line exists,
   move the finding to the review body text instead of posting inline.
 - If the `file` is not in the diff at all -> move to review body text
 
 Never drop a finding — just relocate it from inline to body if the line is
 invalid.
+
+### Multi-line suggestions
+
+Most of Squeaky's comment trims replace a contiguous multi-line block. GitHub
+only enables the **Apply** button on a `suggestion` when the comment anchors to
+the entire range it replaces — a single-line anchor greys Apply out. Such
+findings carry `line` (the first line the suggestion replaces) and `end_line`
+(the last line it replaces); a finding with only `line`, or with
+`end_line == line`, is single-line.
+
+`end_line` must survive the merge agent to reach this step — see
+`merge-prompt.md`. If it is dropped there, every ranged finding silently
+collapses to single-line and Apply never lights up.
+
+Validate a ranged finding before posting:
+
+- Both endpoints must be in the diff line map, in the **same hunk** (no non-diff
+  gap between them), with `line < end_line`. GitHub 422s — and rejects the
+  **entire** review — if the range crosses a hunk boundary or `start == end`.
+- If any of that fails, **relocate the whole finding to the review body**. Do
+  **not** shrink the range: the `suggestion` was written to replace the full
+  block, so applying it to a smaller span would corrupt the file.
+
+Map a valid range to the payload as `start_line` = finding `line`, `line` =
+finding `end_line`, plus `start_side` / `side` = `"RIGHT"`. Single-line findings
+post with `line` alone — `side` defaults to `RIGHT`, so it is not required and
+must not be paired with a `start_line`.
+
+### Suggestion fences, deletions, and no-fix findings
+
+The `suggestion` field is wrapped in a ` ```suggestion ` fence **only when it
+holds real replacement text** — an empty fence is a one-click deletion of the
+anchored range, so a stray one corrupts code:
+
+- Non-empty replacement text → ` ```suggestion\n<text>\n``` ` fence.
+- The literal sentinel `cut entirely` (Squeaky's deletion marker) → an **empty**
+  `suggestion` fence, which Apply removes the anchored lines with. The finding's
+  `line` / `end_line` must span exactly the comment being deleted. Never emit
+  the words "cut entirely" into the posted body.
+- Empty / absent `suggestion` → post the body with **no** fence at all.
 
 ### Get the HEAD SHA
 
@@ -834,11 +877,27 @@ cat <<'PAYLOAD' | gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews -X POST -
       "path": "<file>",
       "line": <line>,
       "body": "<body>\n— <tag>\n\n```suggestion\n<suggestion>\n```"
+    },
+    {
+      "path": "<file>",
+      "start_line": <finding line>,
+      "line": <finding end_line>,
+      "start_side": "RIGHT",
+      "side": "RIGHT",
+      "body": "<body>\n— <tag>\n\n```suggestion\n<multi-line replacement>\n```"
     }
   ]
 }
 PAYLOAD
 ```
+
+Both example bodies show the non-empty-suggestion case. The ` ```suggestion `
+fence is included per **Suggestion fences, deletions, and no-fix findings**
+above — omit it entirely for a no-fix finding, and make it empty for a `cut
+entirely` deletion. The second object shows the ranged form — the API's
+`start_line`/`line` are the finding's `line`/`end_line`, per **Multi-line
+suggestions** above. A single-line finding uses the first object (`line` only,
+no `start_line`/`side`).
 
 The response includes the review `id` and `html_url`. To get per-comment IDs
 for the inline comments just posted, fetch them by review id:
