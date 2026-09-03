@@ -605,7 +605,7 @@ temp file first (avoids nested-heredoc issues), then commit with `-F`:
 # Write the message body to /tmp/raccoons-autofix-msg-<pr>.txt with the Write
 # tool — one "- file:line — <short body>" line per applied finding, then a
 # blank line, then the trailer (a blank line is required for git to parse it):
-#   Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+#   Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 git add <each changed file>
 git commit -F /tmp/raccoons-autofix-msg-<pr>.txt
 ```

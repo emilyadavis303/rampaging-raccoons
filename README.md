@@ -34,7 +34,7 @@ Squad override (peer and self modes only). The default is for triage to pick the
 
 ## Rampage types
 
-Session modifiers. Change what happens with the findings — or replace the review pipeline entirely. Types are **mutually exclusive**.
+Session modifiers. Change what happens with the findings — or replace the review pipeline entirely. The three types are **mutually exclusive**; `--let-em-cook` is not a type but a modifier that rides on `--mirror-check`.
 
 | Flag | Behavior |
 |------|----------|
