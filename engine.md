@@ -30,7 +30,7 @@ Always fetch fresh — never reuse metadata from a prior gather or session
 start. The PR body may have been updated between reviews.
 
 ```bash
-gh pr view $ARGUMENTS --json title,body,author,headRefName,baseRefName,additions,deletions,changedFiles,number --jq '.'
+gh pr view $ARGUMENTS --json title,body,author,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,number --jq '.'
 ```
 
 **2. Diff fetch**
