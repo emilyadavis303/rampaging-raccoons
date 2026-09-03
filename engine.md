@@ -157,13 +157,45 @@ a thread the reviewer is still looking at. Compare the PR head SHA to local
 `HEAD`:
 
 ```bash
-git rev-parse HEAD          # compare against .head.sha from the Batch A metadata
+git rev-parse HEAD
 ```
 
-- **If they match:** continue normally.
-- **If they don't match:** error and exit:
+Compare that `<local_sha>` against `headRefOid` from the Batch A metadata. If
+they are equal, continue normally. If they differ, find out **which way** before
+deciding anything — sitting behind the PR and sitting ahead of it are not the
+same problem. Ask whether the PR head is a descendant of local `HEAD`:
+
+```bash
+git merge-base --is-ancestor <local_sha> <pr_head_sha>
+```
+
+Then ask the other direction — whether local `HEAD` is a descendant of the PR
+head:
+
+```bash
+git merge-base --is-ancestor <pr_head_sha> <local_sha>
+```
+
+Each exits `0` when the first SHA is an ancestor of the second. Three outcomes:
+
+- **Behind** (first command exits `0`, second doesn't): someone pushed a commit
+  you don't have. Error and exit:
 
   > ❌ Your local `<headRefName>` is at `<local_sha>`, but PR #<number>'s head is `<pr_head_sha>`. Pull the PR branch (`git pull`) so your working tree matches what's under review, then re-run.
+
+  Do not proceed. Return immediately.
+
+- **Ahead** (second command exits `0`, first doesn't): you have commits that
+  aren't pushed yet, so the working tree is a superset of what the PR shows —
+  nothing downstream is reading stale code. Warn and continue:
+
+  > ⚠️ Your local `<headRefName>` (`<local_sha>`) is ahead of PR #<number>'s head (`<pr_head_sha>`) — you have commits that aren't pushed yet. Findings may reference code the PR doesn't show. Push before posting anything.
+
+- **Diverged** (neither command exits `0`): the local branch and the PR head sit
+  on different histories, so neither one contains the other and nothing
+  downstream can be trusted. Error and exit:
+
+  > ❌ Your local `<headRefName>` (`<local_sha>`) and PR #<number>'s head (`<pr_head_sha>`) have diverged — neither branch contains the other. Reconcile them (rebase or reset onto `<pr_head_sha>`) so your working tree matches what's under review, then re-run.
 
   Do not proceed. Return immediately.
 
