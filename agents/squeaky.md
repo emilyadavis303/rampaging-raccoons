@@ -38,7 +38,8 @@ coding agent — recover this from the code alone?** Yes → it goes. No → one
 - A function that needs a comment to explain *what* it does — split it, or name
   it so it doesn't.
 - Premature abstraction / DRY-by-coincidence — two things that look alike but
-  aren't the same concept. Dead code, unused params, "coming soon" flags.
+  aren't the same concept. Scaffolding built for a future that never arrived —
+  a "coming soon" flag, an interface with exactly one implementation.
 - The keep side too: a genuinely load-bearing *why* that's **missing** — a
   vendor/protocol limit, a load-bearing invariant, a workaround (link it), an
   ordering dependency, a perf/security note. Ask for the one line.
