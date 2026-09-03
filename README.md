@@ -40,6 +40,7 @@ Session modifiers. Change what happens with the findings — or replace the revi
 | `--casing-the-joint` | Dry run — findings shown in terminal, nothing posted to GitHub |
 | `--mirror-check` | Self-review your own PR — walks findings interactively (fix / skip / defer each), ends with commit + post-deferred prompts. Existing Copilot comments are folded into the same walkthrough (merged with overlapping raccoon findings). Requires PR's branch checked out locally. |
 | `--rummage` | Process incoming reviewer feedback (human **and** Copilot) — Boss channels raccoon perspectives per comment, you decide fix / respond / explain / skip. Replies posted in your voice, not raccoon voice. Requires PR's branch checked out locally. |
+| `--let-em-cook` | **Modifier for `--mirror-check` only, not a type of its own** — auto-applies the verified high-confidence fixes to your own branch as a separate commit before the walkthrough starts. Every candidate goes through a per-finding verify agent first; anything it won't confirm drops back into the walkthrough. Errors out if passed without `--mirror-check`. |
 
 Examples:
 
@@ -50,6 +51,7 @@ Examples:
 /rampaging-raccoons 1234 --lgtm
 /rampaging-raccoons 1234 --lgtm --full-rampage
 /rampaging-raccoons 1234 --mirror-check
+/rampaging-raccoons 1234 --mirror-check --let-em-cook
 /rampaging-raccoons 1234 --full-rampage --mirror-check
 /rampaging-raccoons 1234 --rummage
 ```

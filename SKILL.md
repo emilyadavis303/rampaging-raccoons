@@ -1,8 +1,8 @@
 ---
 name: rampaging-raccoons
 allowed-tools: Bash(gh pr diff:*), Bash(gh pr view:*), Bash(gh api:*), Bash(rtk proxy gh pr diff:*), Bash(grep -c *), Bash(cat <<*), Bash(wc *), Bash(python3 *), Bash(rm /tmp/raccoons-review-response-*), Bash(git branch:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git add:*), Bash(git commit:*), Read, Write, Edit, Glob, Grep, Agent, AskUserQuestion
-argument-hint: <pr-number> [--full-rampage] [--lgtm] [--casing-the-joint|--mirror-check|--rummage]
-description: Multi-perspective PR review — dispatches up to 7 raccoon agents in parallel, merges findings, posts one GitHub review. With --lgtm, applies a principal-engineer severity gate that surfaces only genuine production risks and suppresses the rest. With --mirror-check, folds existing Copilot comments into the self-review walkthrough. With --rummage, processes incoming reviewer feedback (human and Copilot) through Boss.
+argument-hint: <pr-number> [--full-rampage] [--lgtm] [--casing-the-joint|--mirror-check [--let-em-cook]|--rummage]
+description: Multi-perspective PR review — dispatches up to 7 raccoon agents in parallel, merges findings, posts one GitHub review. With --lgtm, applies a principal-engineer severity gate that surfaces only genuine production risks and suppresses the rest. With --mirror-check, folds existing Copilot comments into the self-review walkthrough. With --rummage, processes incoming reviewer feedback (human and Copilot) through Boss. With --let-em-cook, auto-applies verified high-confidence fixes to your own branch as a separate commit during --mirror-check.
 model: inherit
 ---
 
