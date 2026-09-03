@@ -1036,6 +1036,7 @@ After the review posts, write the parsed structured findings to
       "file": "app/services/foo.rb",
       "file_basename": "foo.rb",
       "line": 42,
+      "end_line": 46,
       "tags": ["tag1", "tag2"],
       "body": "...",
       "suggestion": "next unless client",
@@ -1049,6 +1050,10 @@ After the review posts, write the parsed structured findings to
 }
 ```
 
+- `end_line` is the last line a multi-line `suggestion` replaces, carried
+  through from the merge output unchanged. Omit the key for a single-line
+  finding. Callers that re-post or re-apply a finding need it to anchor the same
+  range — emit it whenever the merge supplied one.
 - `posted_inline` is `true` for findings posted as inline comments, `false`
   for findings relocated to the review body.
 - `comment_id` is the GitHub inline-comment ID for `posted_inline: true`

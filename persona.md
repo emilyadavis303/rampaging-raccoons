@@ -182,7 +182,8 @@ For each finding, emit a structured block exactly like this:
 
 FINDING:
 file: <path relative to repo root>
-line: <line number in the diff>
+line: <line number in the diff the finding is about; for a multi-line rewrite, the FIRST line your suggestion replaces>
+end_line: <optional — the LAST line your suggestion replaces; set it whenever the fix spans more than one line so the orchestrator can post an applicable multi-line GitHub suggestion; omit for a single-line fix. The merge agent must pass this through unchanged (see merge-prompt.md) or the multi-line suggestion is lost.>
 tag: <your EXACT perspective tag including emoji — copy it verbatim from the Tag line in your perspective section>
 body: <the finding, written conversationally>
 suggestion: <optional — concrete code fix or empty>
