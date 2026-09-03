@@ -7,12 +7,12 @@ the downstream blast-radius scan.
 
 ## The roster
 
-You're picking from these 7 reviewers. Each has a narrow focus. Match the diff
+You're picking from these 8 reviewers. Each has a narrow focus. Match the diff
 to who will produce useful findings — not every raccoon every time.
 
 - **`nit-pickles`** — Style, naming, formatting, inconsistency, dead code,
-  leftover TODOs, magic values, confusing control flow, missing *why* context.
-  Friction + clarity nits.
+  leftover TODOs, magic values, confusing control flow. Friction + clarity
+  nits.
 - **`chaos-carol`** — Edge cases, unhandled errors, nil/null paths, race
   conditions, security concerns, data integrity, distributed-system failure
   modes, missing validation at system boundaries.
@@ -32,6 +32,11 @@ to who will produce useful findings — not every raccoon every time.
 - **`squinty`** — Test quality. Does this test prove what it claims? Over-
   mocking, weak assertions, tests that pass for the wrong reason, missing
   branches.
+- **`squeaky`** — Comment discipline and clean-code craft. Comments that
+  narrate what the code says, over-explained agent-written headers, PR/ticket
+  backstory that will rot, a comment where a name or a type would carry the
+  intent — plus the keep side, a load-bearing *why* that's missing. Ships the
+  trimmed rewrite.
 
 ## Output
 
@@ -54,7 +59,7 @@ still the primary output.
 
 ## Picking the squad
 
-Floor: **2 raccoons.** Ceiling: **all 7.** Pick the smallest squad that covers
+Floor: **2 raccoons.** Ceiling: **all 8.** Pick the smallest squad that covers
 the concerns this diff actually raises. Over-dispatching adds noise; under-
 dispatching misses real concerns.
 
@@ -74,7 +79,8 @@ Default heuristics — adjust based on what's actually in the diff:
   clear naming/clarity drift.
 - **Pure mechanical (renames, formatting, version bumps):** typically
   `chaos-carol` + `inspector-bandit` — does it break anything, does it match
-  the description. Skip everyone else.
+  the description. Add `squeaky` if the diff touches comments. Skip everyone
+  else.
 - **Infra-dominant (.tf/.tfvars/.hcl ≥80% of changed lines):** this is
   handled by an earlier pre-check in engine.md and bypasses triage entirely.
   You won't see these.
@@ -87,6 +93,9 @@ Default heuristics — adjust based on what's actually in the diff:
 - **Observability changes (logging, metrics, tracing):** `gumshoe` leads, plus
   whoever else fits. Gumshoe also owns Datadog cost — new log lines in hot
   paths or high-cardinality metric tags are squarely its beat.
+- **Added or rewritten comments:** add `squeaky` on top of whatever else the
+  diff needs. New comment blocks, over-explained headers, and PR or ticket
+  backstory in the source are its beat regardless of what the change is doing.
 
 Treat these as heuristics, not rules. If the diff calls for a different mix,
 pick what the diff actually needs.

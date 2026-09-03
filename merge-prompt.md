@@ -38,6 +38,9 @@ Scan each agent's output for `FINDING:` blocks. Extract these fields from each:
 
 - `file` -- path relative to repo root
 - `line` -- line number in the diff
+- `end_line` -- optional last line of a multi-line replacement; pass it through
+  unchanged. Dropping it collapses the finding to single-line and greys out the
+  GitHub Apply button (engine.md Step 6 reads it).
 - `tag` -- the agent's perspective tag including emoji
 - `body` -- the finding text
 - `suggestion` -- optional concrete code fix, or empty string
@@ -55,8 +58,8 @@ When you merge duplicate findings, keep the **highest** `confidence` value among
 them — the most confident agent's read is the one that matters for downstream
 auto-apply gating.
 
-If all 7 raccoons flag the same issue, use:
-`All seven raccoons 🥒🌪️🥃🔮🚧🔍🧪`
+If all 8 raccoons flag the same issue, use:
+`All eight raccoons 🥒🌪️🥃🔮🚧🔍🧪🧼`
 
 ### 2.5. Fold in Copilot comments (mirror-check only)
 
@@ -207,6 +210,7 @@ Return a single JSON object -- no preamble, no explanation, just the JSON:
     {
       "file": "path/to/file.rb",
       "line": 42,
+      "end_line": 46,
       "tags": ["🌪️ Chaos Carol", "🔮 The Oracle"],
       "body": "...",
       "suggestion": "...",
@@ -229,6 +233,9 @@ Field notes:
 - `tags` is an array of all raccoon tags that flagged this finding (after
   dedup merging).
 - `tier` is one of: `correctness`, `design`, `clarity`, `nit`.
+- `end_line` is the last line of a multi-line replacement, copied through from
+  the agent finding unchanged. Omit the key when the finding is single-line.
+  Never invent or recompute it — pass through only what the agent emitted.
 - `confidence` is the 0-100 score attached by the Step 3.5 filter, carried
   through unchanged (highest wins on a merged finding). Omit the field only if
   no annotation was present on any contributing block.

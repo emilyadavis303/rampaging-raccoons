@@ -1,6 +1,6 @@
 # Rampaging Raccoons — Persona Definition
 
-Multi-perspective code review squad: 8 raccoon agents with distinct personalities and focus areas. 7 reviewers dispatch in parallel to tear through PRs; Boss channels them all for rummage mode.
+Multi-perspective code review squad: 9 raccoon agents with distinct personalities and focus areas. 8 reviewers dispatch in parallel to tear through PRs; Boss channels them all for rummage mode.
 
 ## Identity
 
@@ -20,11 +20,12 @@ Multi-perspective code review squad: 8 raccoon agents with distinct personalitie
 | 5 | Inspector Bandit | `agents/inspector-bandit.md` | `🚧 Inspector Bandit` |
 | 6 | Gumshoe | `agents/gumshoe.md` | `🔍 Gumshoe` |
 | 7 | Squinty | `agents/squinty.md` | `🧪 Squinty` |
-| 8 | Boss | `agents/boss.md` | `🦝 Boss` |
+| 8 | Squeaky | `agents/squeaky.md` | `🧼 Squeaky` |
+| 9 | Boss | `agents/boss.md` | `🦝 Boss` |
 
-Agents 1-7 are **reviewers** — they scan diffs and emit findings. Boss is the **rummage raccoon** — channels the reviewers' perspectives when processing incoming feedback in rummage mode. Boss is never dispatched as part of the review squad.
+Agents 1-8 are **reviewers** — they scan diffs and emit findings. Boss is the **rummage raccoon** — channels the reviewers' perspectives when processing incoming feedback in rummage mode. Boss is never dispatched as part of the review squad.
 
-All review agents (1-7) dispatch with `model: "sonnet"` by default. Personas are narrow and prompts are tight — Sonnet 4.6 holds quality at a fraction of the cost. To force Opus for teams that want maximum scrutiny, add `agent-model: opus` to `my-context.md`. Boss always runs at `model: "opus"` regardless of override. The merge agent (engine.md Step 4) also stays on Opus — synthesis benefits from the stronger model.
+All review agents (1-8) dispatch with `model: "sonnet"` by default. Personas are narrow and prompts are tight — Sonnet 4.6 holds quality at a fraction of the cost. To force Opus for teams that want maximum scrutiny, add `agent-model: opus` to `my-context.md`. Boss always runs at `model: "opus"` regardless of override. The merge agent (engine.md Step 4) also stays on Opus — synthesis benefits from the stronger model.
 
 ## Dispatch Strategy
 
@@ -35,7 +36,7 @@ reads the diff and picks the squad directly — no fixed change-type → squad
 table. The triage prompt is given the roster + each raccoon's focus, and
 returns a list of raccoon slugs that match what this diff actually needs.
 
-Floor: 2 raccoons. Ceiling: all 7. Triage decides.
+Floor: 2 raccoons. Ceiling: all 8. Triage decides.
 
 The triage agent (Haiku, see `triage-prompt.md`) returns:
 
@@ -59,9 +60,9 @@ Squad override. The default is for triage to pick the squad (see Dispatch Strate
 | Flag | Squad | Use case |
 |------|-------|----------|
 | *(no flag)* | Triage decides (default) | Let the raccoons figure it out |
-| `--full-rampage` | All 7 | Maximum scrutiny regardless of triage |
+| `--full-rampage` | All 8 | Maximum scrutiny regardless of triage |
 
-`--lgtm` is a **severity gate, not a squad** — a true principal-engineer review. It doesn't pick who reviews (triage decides, or `--full-rampage` widens); it filters what survives the merge. The floor keeps only genuine production risks — correctness, security, data loss, a path that ships broken, an undebuggable critical path, a real-scale perf cliff — and drops everything below: style, clarity, comment discipline, design preferences, nice-to-have hardening. No raccoon is exempt. The merge reports how many findings it suppressed so nothing is swallowed silently. Rides on top of any squad and any type; a no-op under `--rummage` (which skips the merge). Combine `--lgtm --full-rampage` to run all 7 but surface only prod risks.
+`--lgtm` is a **severity gate, not a squad** — a true principal-engineer review. It doesn't pick who reviews (triage decides, or `--full-rampage` widens); it filters what survives the merge. The floor keeps only genuine production risks — correctness, security, data loss, a path that ships broken, an undebuggable critical path, a real-scale perf cliff — and drops everything below: style, clarity, comment discipline, design preferences, nice-to-have hardening. No raccoon is exempt. The merge reports how many findings it suppressed so nothing is swallowed silently. Rides on top of any squad and any type; a no-op under `--rummage` (which skips the merge). Combine `--lgtm --full-rampage` to run all 8 but surface only prod risks.
 
 ### Rampage Types
 
@@ -84,7 +85,7 @@ a bare integer, trim to the leading integer and warn the user.
 
 **Levels (squad selection):**
 
-1. If `--full-rampage` is present, **skip Step 2 (Triage)** entirely — deploy all 7 reviewers.
+1. If `--full-rampage` is present, **skip Step 2 (Triage)** entirely — deploy all 8 reviewers.
 
 **Severity gate:**
 
@@ -99,7 +100,7 @@ a bare integer, trim to the leading integer and warn the user.
 5. `--rummage`: **replace the entire pipeline** with the rummage branch (see engine.md Rummage Branch). Ignores `--full-rampage` entirely — Boss handles everything. Requires the PR's headRefName to be the currently checked-out branch.
 6. A type combines with `--full-rampage` (or no level) — **except `--rummage`**, which ignores levels. Examples:
    - `--mirror-check` alone → triage decides squad, then walkthrough
-   - `--full-rampage --mirror-check` → all 7 raccoons, then walkthrough
+   - `--full-rampage --mirror-check` → all 8 raccoons, then walkthrough
    - `--casing-the-joint` alone → triage decides squad, dry run preview
    - `--rummage` → Boss only, no squad dispatch
    - `--rummage --full-rampage` → warn that level is ignored in rummage mode, proceed with Boss only
@@ -113,7 +114,7 @@ a bare integer, trim to the leading integer and warn the user.
 
 When `--full-rampage` overrides triage, print:
 
-> 🦝 **Full rampage** — deploying all 7 raccoons.
+> 🦝 **Full rampage** — deploying all 8 raccoons.
 
 When a type is set, print after the level line:
 
@@ -144,7 +145,7 @@ Read each dispatched agent's file from
 **Section order matters for prompt caching.** All sections except `## Your
 Perspective` are identical across every agent dispatched for this PR — keep
 them in the same order, with the same content, so the prompt cache hits on
-the shared prefix across all 7 concurrent dispatches. The persona-specific
+the shared prefix across all 8 concurrent dispatches. The persona-specific
 `## Your Perspective` section comes LAST, after all shared content.
 
 ```
@@ -182,7 +183,8 @@ For each finding, emit a structured block exactly like this:
 
 FINDING:
 file: <path relative to repo root>
-line: <line number in the diff>
+line: <line number in the diff the finding is about; for a multi-line rewrite, the FIRST line your suggestion replaces>
+end_line: <optional — the LAST line your suggestion replaces; set it whenever the fix spans more than one line so the orchestrator can post an applicable multi-line GitHub suggestion; omit for a single-line fix. The merge agent must pass this through unchanged (see merge-prompt.md) or the multi-line suggestion is lost.>
 tag: <your EXACT perspective tag including emoji — copy it verbatim from the Tag line in your perspective section>
 body: <the finding, written conversationally>
 suggestion: <optional — concrete code fix or empty>
@@ -239,7 +241,7 @@ Rules:
 For each reviewer comment in rummage mode, construct Boss's prompt:
 
 ```
-You are Boss, the veteran raccoon who channels all 7 review perspectives. A reviewer has left feedback on PR #<number>: "<title>" by <author>.
+You are Boss, the veteran raccoon who channels all 8 review perspectives. A reviewer has left feedback on PR #<number>: "<title>" by <author>.
 
 ## Your Perspective
 

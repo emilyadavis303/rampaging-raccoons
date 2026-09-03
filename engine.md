@@ -30,7 +30,7 @@ Always fetch fresh — never reuse metadata from a prior gather or session
 start. The PR body may have been updated between reviews.
 
 ```bash
-gh pr view $ARGUMENTS --json title,body,author,headRefName,baseRefName,additions,deletions,changedFiles,number --jq '.'
+gh pr view $ARGUMENTS --json title,body,author,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,number --jq '.'
 ```
 
 **2. Diff fetch**
@@ -157,13 +157,45 @@ a thread the reviewer is still looking at. Compare the PR head SHA to local
 `HEAD`:
 
 ```bash
-git rev-parse HEAD          # compare against .head.sha from the Batch A metadata
+git rev-parse HEAD
 ```
 
-- **If they match:** continue normally.
-- **If they don't match:** error and exit:
+Compare that `<local_sha>` against `headRefOid` from the Batch A metadata. If
+they are equal, continue normally. If they differ, find out **which way** before
+deciding anything — sitting behind the PR and sitting ahead of it are not the
+same problem. Ask whether the PR head is a descendant of local `HEAD`:
+
+```bash
+git merge-base --is-ancestor <local_sha> <pr_head_sha>
+```
+
+Then ask the other direction — whether local `HEAD` is a descendant of the PR
+head:
+
+```bash
+git merge-base --is-ancestor <pr_head_sha> <local_sha>
+```
+
+Each exits `0` when the first SHA is an ancestor of the second. Three outcomes:
+
+- **Behind** (first command exits `0`, second doesn't): someone pushed a commit
+  you don't have. Error and exit:
 
   > ❌ Your local `<headRefName>` is at `<local_sha>`, but PR #<number>'s head is `<pr_head_sha>`. Pull the PR branch (`git pull`) so your working tree matches what's under review, then re-run.
+
+  Do not proceed. Return immediately.
+
+- **Ahead** (second command exits `0`, first doesn't): you have commits that
+  aren't pushed yet, so the working tree is a superset of what the PR shows —
+  nothing downstream is reading stale code. Warn and continue:
+
+  > ⚠️ Your local `<headRefName>` (`<local_sha>`) is ahead of PR #<number>'s head (`<pr_head_sha>`) — you have commits that aren't pushed yet. Findings may reference code the PR doesn't show. Push before posting anything.
+
+- **Diverged** (neither command exits `0`): the local branch and the PR head sit
+  on different histories, so neither one contains the other and nothing
+  downstream can be trusted. Error and exit:
+
+  > ❌ Your local `<headRefName>` (`<local_sha>`) and PR #<number>'s head (`<pr_head_sha>`) have diverged — neither branch contains the other. Reconcile them (rebase or reset onto `<pr_head_sha>`) so your working tree matches what's under review, then re-run.
 
   Do not proceed. Return immediately.
 
@@ -266,7 +298,8 @@ issues (its entire "catastrophic blast radius" section applies directly to
 Terraform), Chaos Carol hunts for failure modes and invalid assumptions, and
 Inspector Bandit checks that the change matches the description. The Rails-
 focused raccoons (Nit Pickles, Cranky Hank, Squinty, Gumshoe)
-add noise without signal on infra PRs.
+add noise without signal on infra PRs, and Squeaky's comment trims aren't what
+a destructive-change review needs surfaced first.
 
 If infra files represent <80% of changed lines (mixed PR), run triage normally.
 
@@ -280,6 +313,7 @@ picks the squad directly. The agent returns a JSON object:
 ```json
 {
   "squad": ["chaos-carol", "the-oracle", "inspector-bandit"],
+  "change_type": "mutative",
   "modified_identifiers": ["ClassName#method_name"],
   "reasoning": "one sentence"
 }
@@ -287,7 +321,7 @@ picks the squad directly. The agent returns a JSON object:
 
 Validate the returned slugs against the roster in `persona.md`. If any slug is
 unknown, drop it and continue with the rest. If `squad` is empty after
-validation, fall back to dispatching all 7 reviewers (better noisy than blind).
+validation, fall back to dispatching all 8 reviewers (better noisy than blind).
 
 Print the result:
 
@@ -304,8 +338,8 @@ Read the Agent Roster and Dispatch Strategy from `persona.md`.
 
 1. **Read the persona's roster and dispatch strategy** from `persona.md`.
 2. **If `--full-rampage` is in the invocation context**, **skip Step 2
-   (Triage)** entirely and dispatch all 7 reviewers. Print:
-   > 🦝 **Full rampage** — deploying all 7 raccoons.
+   (Triage)** entirely and dispatch all 8 reviewers. Print:
+   > 🦝 **Full rampage** — deploying all 8 raccoons.
 3. **Otherwise, use the `squad` list from triage** to select which agents to
    dispatch.
 4. **Construct each agent's prompt** using the persona's Agent Prompt Template
@@ -531,9 +565,20 @@ mirror-check proceeds to Phase 1 unchanged, exactly as today.
 - it survived Step 3.5 (every finding reaching here did — the confidence filter
   is a pre-condition, not a separate numeric cutoff), AND
 - its `suggestion` is non-empty (no fix code = nothing to apply), AND
-- its `file:line` is present in the diff line map built in Step 1 Batch B.
+- its `suggestion` is not the literal `cut entirely` — that sentinel means
+  delete the anchored lines, and deleting code unattended is a different risk
+  class from replacing it. `verify-prompt.md` asks the verifier whether the
+  suggestion is a drop-in replacement for the cited code, which says nothing
+  about whether the code should exist at all, so a deletion can never earn a
+  `cook` verdict honestly. Route these to the walkthrough, AND
+- its `file:line` is present in the diff line map built in Step 1 Batch B, AND
+- if it carries `end_line`, that endpoint is in the line map too, in the same
+  hunk as `line`. Step 6 can afford a softer rule here — an unvalidated range
+  there just relocates the finding to the review body, and nothing is written.
+  Cook edits the working tree and commits, so a range whose end escapes the diff
+  would rewrite and commit lines the PR never touched.
 
-Partition the merged findings into `candidates` (all three hold) and `walk_only`
+Partition the merged findings into `candidates` (all five hold) and `walk_only`
 (everything else). If `candidates` is empty, print:
 
 > 🍳 Nothing hot enough to cook — all N going to the walkthrough.
@@ -551,9 +596,12 @@ candidates as concurrent background agents, then collect verdicts.
   JSON → move the finding to `walk_only`. Uncertainty never auto-applies.
 
 **Apply.** For each finding in `to_apply`, open its file and apply the
-`suggestion` at the cited line with the Edit tool. If the Edit fails (the line
-drifted and no longer matches), move that finding to `walk_only` and continue —
-never force it.
+`suggestion` with the Edit tool. A finding carrying `end_line` replaces the
+whole `line`..`end_line` span — the suggestion was written for the entire block,
+so applying it to the first line alone leaves the rest of the block behind and
+corrupts the file. A finding without `end_line` replaces the cited line only. If
+the Edit fails (the lines drifted and no longer match), move that finding to
+`walk_only` and continue — never force it.
 
 **Commit.** If at least one finding was applied, write the commit message to a
 temp file first (avoids nested-heredoc issues), then commit with `-F`:
@@ -562,7 +610,7 @@ temp file first (avoids nested-heredoc issues), then commit with `-F`:
 # Write the message body to /tmp/raccoons-autofix-msg-<pr>.txt with the Write
 # tool — one "- file:line — <short body>" line per applied finding, then a
 # blank line, then the trailer (a blank line is required for git to parse it):
-#   Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+#   Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 git add <each changed file>
 git commit -F /tmp/raccoons-autofix-msg-<pr>.txt
 ```
@@ -773,13 +821,56 @@ GitHub API to 422 and reject the **entire** review.
 For each finding:
 - If the `file` + `line` exists in the diff line map -> keep it as an inline
   comment
-- If the `file` exists in the diff but the `line` does not -> try to snap to the
-  nearest valid line in that file (within +/-5 lines). If no nearby line exists,
+- If the `file` exists in the diff but the `line` does not -> for a single-line
+  finding, try to snap to the nearest valid line in that file (within +/-5
+  lines). Never snap a ranged finding (one carrying `end_line`) — snapping moves
+  only `line`, which shifts the replacement span out from under the
+  `suggestion`; see **Multi-line suggestions** below. If no nearby line exists,
   move the finding to the review body text instead of posting inline.
 - If the `file` is not in the diff at all -> move to review body text
 
 Never drop a finding — just relocate it from inline to body if the line is
 invalid.
+
+### Multi-line suggestions
+
+Most of Squeaky's comment trims replace a contiguous multi-line block. GitHub
+only enables the **Apply** button on a `suggestion` when the comment anchors to
+the entire range it replaces — a single-line anchor greys Apply out. Such
+findings carry `line` (the first line the suggestion replaces) and `end_line`
+(the last line it replaces); a finding with only `line`, or with
+`end_line == line`, is single-line.
+
+`end_line` must survive the merge agent to reach this step — see
+`merge-prompt.md`. If it is dropped there, every ranged finding silently
+collapses to single-line and Apply never lights up.
+
+Validate a ranged finding before posting:
+
+- Both endpoints must be in the diff line map, in the **same hunk** (no non-diff
+  gap between them), with `line < end_line`. GitHub 422s — and rejects the
+  **entire** review — if the range crosses a hunk boundary or `start == end`.
+- If any of that fails, **relocate the whole finding to the review body**. Do
+  **not** shrink the range: the `suggestion` was written to replace the full
+  block, so applying it to a smaller span would corrupt the file.
+
+Map a valid range to the payload as `start_line` = finding `line`, `line` =
+finding `end_line`, plus `start_side` / `side` = `"RIGHT"`. Single-line findings
+post with `line` alone — `side` defaults to `RIGHT`, so it is not required and
+must not be paired with a `start_line`.
+
+### Suggestion fences, deletions, and no-fix findings
+
+The `suggestion` field is wrapped in a ` ```suggestion ` fence **only when it
+holds real replacement text** — an empty fence is a one-click deletion of the
+anchored range, so a stray one corrupts code:
+
+- Non-empty replacement text → ` ```suggestion\n<text>\n``` ` fence.
+- The literal sentinel `cut entirely` (Squeaky's deletion marker) → an **empty**
+  `suggestion` fence, which Apply removes the anchored lines with. The finding's
+  `line` / `end_line` must span exactly the comment being deleted. Never emit
+  the words "cut entirely" into the posted body.
+- Empty / absent `suggestion` → post the body with **no** fence at all.
 
 ### Get the HEAD SHA
 
@@ -801,11 +892,27 @@ cat <<'PAYLOAD' | gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews -X POST -
       "path": "<file>",
       "line": <line>,
       "body": "<body>\n— <tag>\n\n```suggestion\n<suggestion>\n```"
+    },
+    {
+      "path": "<file>",
+      "start_line": <finding line>,
+      "line": <finding end_line>,
+      "start_side": "RIGHT",
+      "side": "RIGHT",
+      "body": "<body>\n— <tag>\n\n```suggestion\n<multi-line replacement>\n```"
     }
   ]
 }
 PAYLOAD
 ```
+
+Both example bodies show the non-empty-suggestion case. The ` ```suggestion `
+fence is included per **Suggestion fences, deletions, and no-fix findings**
+above — omit it entirely for a no-fix finding, and make it empty for a `cut
+entirely` deletion. The second object shows the ranged form — the API's
+`start_line`/`line` are the finding's `line`/`end_line`, per **Multi-line
+suggestions** above. A single-line finding uses the first object (`line` only,
+no `start_line`/`side`).
 
 The response includes the review `id` and `html_url`. To get per-comment IDs
 for the inline comments just posted, fetch them by review id:
@@ -944,6 +1051,7 @@ After the review posts, write the parsed structured findings to
       "file": "app/services/foo.rb",
       "file_basename": "foo.rb",
       "line": 42,
+      "end_line": 46,
       "tags": ["tag1", "tag2"],
       "body": "...",
       "suggestion": "next unless client",
@@ -957,6 +1065,10 @@ After the review posts, write the parsed structured findings to
 }
 ```
 
+- `end_line` is the last line a multi-line `suggestion` replaces, carried
+  through from the merge output unchanged. Omit the key for a single-line
+  finding. Callers that re-post or re-apply a finding need it to anchor the same
+  range — emit it whenever the merge supplied one.
 - `posted_inline` is `true` for findings posted as inline comments, `false`
   for findings relocated to the review body.
 - `comment_id` is the GitHub inline-comment ID for `posted_inline: true`
