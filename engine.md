@@ -445,7 +445,8 @@ After all agents return:
      Copilot comments removed** (they go to input 5 instead, per Batch A 4b)
    - Language hints (all language hint files loaded in Step 1, concatenated)
    - **(mirror-check only) Copilot comments to fold in** (input 5) — the full
-     Copilot comments from Batch A 4b. Omit this input in all other modes.
+     Copilot comments from Batch A 4b **and the bot review comments from Batch A
+     4c**. Omit this input in all other modes.
 
    If `--lgtm` is in the invocation context, state in the merge prompt that
    **LGTM mode is active** so the merge applies its severity floor
