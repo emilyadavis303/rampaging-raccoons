@@ -143,14 +143,33 @@ git branch --show-current
 Compare the output against `headRefName` from the PR metadata fetched in Batch A.
 
 - **If they match:** continue to the SHA guard below.
-- **If they don't match:** error and exit:
+- **If they don't match:** the branch may still be checked out in a linked
+  worktree. Git refuses to check out one branch in two places, so a branch you
+  are actively working in a worktree is *never* what the main checkout reports —
+  look before you abort:
 
-  > ❌ This mode needs PR #<number>'s branch (`<headRefName>`) checked out locally. You're on `<current_branch>`. Check out the PR's branch first, or use `--casing-the-joint` for read-only scouting.
+  ```bash
+  git worktree list --porcelain
+  ```
 
-  Do not proceed. Return immediately.
+  Find the worktree whose `branch` line reads `refs/heads/<headRefName>`.
 
-**SHA guard — the branch name matching is not enough.** A local branch with the
-right name can still sit behind the PR's head (someone pushed a commit you
+  - **Found:** that worktree's path is the **working root** for this run. Every
+    downstream git command, `Read`, and `Edit` targets it — including the SHA
+    guard below, which becomes `git -C <worktree_path> rev-parse HEAD`. Say
+    which root you picked, then continue:
+
+    > 📁 PR #<number>'s branch (`<headRefName>`) is checked out in a worktree at `<worktree_path>`. Using that as the working root.
+
+  - **Not found:** error and exit:
+
+    > ❌ This mode needs PR #<number>'s branch (`<headRefName>`) checked out locally — not in this checkout, and not in any worktree. You're on `<current_branch>`. Check out the PR's branch first, or use `--casing-the-joint` for read-only scouting.
+
+    Do not proceed. Return immediately.
+
+**SHA guard — the branch name matching is not enough.** Run these against the
+working root resolved above (the main checkout, or the worktree path). A local
+branch with the right name can still sit behind the PR's head (someone pushed a commit you
 haven't pulled). Every downstream `Read`/`Edit`/reply then runs against a tree
 that isn't what the PR shows, so a fix lands on stale code and a resolve closes
 a thread the reviewer is still looking at. Compare the PR head SHA to local
@@ -327,6 +346,30 @@ Print the result:
 
 > 🦝 Deploying **N raccoons** (<names>). <reasoning>
 
+### Coverage check
+
+Everything after this point is subtractive — Step 3.5 drops findings and the
+merge agent is forbidden from adding any. Triage is the last place a gap in
+*coverage* can be caught, so name it here instead of discovering it in the
+review.
+
+Build two sets:
+
+- **Kinds present in the diff:** classify each changed path — production code,
+  tests (`*_spec.rb`, `*_test.go`, `spec/`, `test/`, `__tests__/`), infra
+  (`.tf`/`.tfvars`/`.hcl`), config, docs, CI (`.circleci/`, `.github/`).
+- **Beats covered:** the focus areas of the raccoons actually dispatched.
+
+Print one line for any kind present in the diff that no dispatched raccoon
+covers, with the size so the gap can be weighed:
+
+> 👁️ Not covered: tests (8 files, 504 lines) — no `squinty` on the squad.
+
+If every kind present is covered, print nothing.
+
+This is a report, not a gate. It never blocks and never auto-adds a raccoon —
+it makes the blind spot visible while the squad can still be changed by hand.
+
 ## Step 3: Dispatch
 
 Dispatch agents based on the triage result from Step 2 — unless `--full-rampage`
@@ -388,7 +431,7 @@ Prompt the Haiku agent:
 > entry per finding, in the same order:
 >
 > ```json
-> [{ "n": 1, "confidence": 85, "reason": "one short phrase" }]
+> [{ "n": 1, "confidence": 75, "reason": "one short phrase" }]
 > ```
 >
 > Scoring rubric (use this verbatim):
@@ -414,12 +457,19 @@ Prompt the Haiku agent:
 
 After the Haiku agent returns:
 
-- **Drop findings scored `<80` entirely.** Below 80 means the model itself
+- **Drop findings scored `<75` entirely.** Below 75 means the model itself
   wasn't highly confident this is real. False positives add noise without
   signal. Remove these before Step 4 — do not pass them to the merge agent.
+
+  **The cutoff must be a value the rubric can actually emit.** The anchors are
+  0/25/50/75/100 and nothing in between, so a threshold anywhere in 76–100
+  silently collapses to "only a perfect 100 survives" — and 75 is defined as
+  verified, important, and likely to be hit in practice, which is exactly what
+  should reach the merge agent. If you change either the anchors or the cutoff,
+  change both together.
 - Attach `confidence: <score>` to each surviving finding's raw block.
 - Print a one-line summary:
-  > 🔍 Confidence filter: N kept (≥80), N dropped (<80)
+  > 🔍 Confidence filter: N kept (≥75), N dropped (<75)
 
 If the Haiku call fails or returns malformed JSON, skip silently and proceed
 to Step 4 with no confidence annotations — the merge agent's own verify step
@@ -522,7 +572,7 @@ call AskUserQuestion until the list is fully displayed. Use the persona's
 Review Summary Voice from `persona.md` for formatting.
 
 Low-confidence findings have already been dropped by the Step 3.5 filter
-(scored `<80`). The findings you see survived both the confidence filter
+(scored `<75`). The findings you see survived both the confidence filter
 and the merge agent's verify pass.
 
 If `--lgtm` is active, print a banner above the findings so the raised bar is

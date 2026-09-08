@@ -70,13 +70,15 @@ Default heuristics — adjust based on what's actually in the diff:
   error-prone path, or if it adds logging/metrics. Add `squinty` if tests are
   part of the change. Add
   `cranky-hank` if the additive change introduces new abstractions or
-  patterns. Skip `nit-pickles` unless the diff is long enough to gather
-  meaningful naming/style signal.
+  patterns. Add `squeaky` if the diff adds or rewrites comments. Skip
+  `nit-pickles` unless the diff is long enough to gather meaningful
+  naming/style signal.
 - **Behavior change (mutative):** typically `chaos-carol` + `the-oracle` +
   `cranky-hank`. Add `gumshoe` if error handling or observability is touched.
-  Add `squinty` if tests are touched. Add `inspector-bandit` if the diff
-  scope seems wider than the description. Skip `nit-pickles` unless there's
-  clear naming/clarity drift.
+  Add `squinty` if tests are touched. Add `squeaky` if the diff adds or
+  rewrites comments. Add `inspector-bandit` if the diff scope seems wider than
+  the description. Skip `nit-pickles` unless there's clear naming/clarity
+  drift.
 - **Pure mechanical (renames, formatting, version bumps):** typically
   `chaos-carol` + `inspector-bandit` — does it break anything, does it match
   the description. Add `squeaky` if the diff touches comments. Skip everyone
@@ -93,12 +95,31 @@ Default heuristics — adjust based on what's actually in the diff:
 - **Observability changes (logging, metrics, tracing):** `gumshoe` leads, plus
   whoever else fits. Gumshoe also owns Datadog cost — new log lines in hot
   paths or high-cardinality metric tags are squarely its beat.
-- **Added or rewritten comments:** add `squeaky` on top of whatever else the
-  diff needs. New comment blocks, over-explained headers, and PR or ticket
-  backstory in the source are its beat regardless of what the change is doing.
 
 Treat these as heuristics, not rules. If the diff calls for a different mix,
 pick what the diff actually needs.
+
+## Cross-cutting — check these on every diff, whatever its shape
+
+The bullets above describe diff *shapes*, and you pick the one that fits. These
+rules are not shapes, so they never win that match — check them separately,
+every time, after you have picked a shape:
+
+- **Does the diff add or rewrite comments?** If yes, add `squeaky` on top of
+  whatever the shape bullet gave you. New comment blocks, over-explained
+  headers, and PR or ticket backstory left in the source are its beat
+  regardless of what the change is doing. Scan the `+` lines for comment
+  syntax rather than inferring from the change type — a mutative diff and a
+  mechanical one are equally likely to carry them.
+
+- **Does the diff add or change tests?** If yes, add `squinty` on top of
+  whatever the shape bullet gave you. Any `+` line in a test file counts — a
+  new spec file, new examples in an existing one, a changed assertion, a new
+  stub. Scan the changed paths for test files rather than inferring from the
+  change type; a diff whose headline is production code can still carry
+  hundreds of lines of new spec, and that spec is exactly where Squinty earns
+  its keep. Volume of new test code is a reason to dispatch, not a reason to
+  assume the tests are fine.
 
 ## Classifying `change_type`
 
